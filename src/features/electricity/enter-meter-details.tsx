@@ -1,18 +1,20 @@
-'use client';
+"use client";
 
-import { Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import Image from "next/image";
+import { ArrowRight, Gauge, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { getElectricityProviderById } from '@/features/electricity/select-electricity-provider';
+} from "@/components/ui/select";
+import { getElectricityProviderById } from "@/features/electricity/select-electricity-provider";
+import { CN } from "@/features/dashboard-nav/dashboard-nav";
+import PaymentStepBanner from "@/features/payments/payment-step-banner";
 
-export type MeterType = 'prepaid' | 'postpaid';
+export type MeterType = "prepaid" | "postpaid";
 
 export type EnterMeterDetailsProps = {
   providerId?: string;
@@ -36,110 +38,111 @@ export default function EnterMeterDetails({
   validating,
 }: EnterMeterDetailsProps) {
   const provider = getElectricityProviderById(providerId);
+  const canValidate = Boolean(meterNumber.trim() && meterType) && !validating;
 
   return (
-    <div className="w-full flex justify-center py-4">
-      <div className="w-full max-w-2xl overflow-hidden rounded-[32px] border border-[#f0eeee] bg-white shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-        <div className="px-6 py-4 bg-[#fff8fb] flex items-center justify-between border-b border-[#f0eeee]">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* <div className="h-11 w-11 rounded-xl bg-white ring-1 ring-black/5 grid place-items-center overflow-hidden shrink-0">
-              {provider?.logoSrc ? (
-                <Image
-                  src={provider.logoSrc}
-                  alt=""
-                  width={44}
-                  height={44}
-                  className="h-10 w-10 rounded-lg object-cover"
-                />
-              ) : (
-                <div className="h-10 w-10 rounded-lg bg-slate-900 text-white text-[11px] font-extrabold grid place-items-center">
-                  {provider?.shortName?.slice(0, 3) ?? 'ELC'}
-                </div>
-              )}
-            </div> */}
+    <div className="w-full">
+      <PaymentStepBanner
+        eyebrow="Meter Details"
+        title="Enter Meter Details"
+        subtitle="Provide your meter information to proceed"
+      />
 
-            <div className="min-w-0">
-              <div className="text-sm font-black text-[#171717] truncate">
-                {provider ? `${provider.name} - ${provider.shortName}` : 'Electricity Provider'}
-              </div>
-              <div className="text-[11px] font-black uppercase tracking-[0.14em] text-[#9b95a3] truncate">
-                Electricity Distribution Company
-              </div>
+      {/* Provider bar */}
+      <div className="mb-5 flex w-full items-center justify-between gap-4 rounded-[20px] border border-[#ECEEF3] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(17,17,17,0.05)]">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full">
+            <div
+              className="flex h-full w-full items-center justify-center text-[11px] font-bold text-white uppercase tracking-tight px-1 text-center select-none"
+              style={{ background: CN.gradient }}
+            >
+              {provider?.shortName?.slice(0, 5) ?? "ELC"}
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onChangeProvider}
-            className="text-sm font-black text-[#f45ca0] hover:text-[#ee1c25]"
-          >
-            Change
-          </button>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9CA3AF]">
+              Electricity Distribution Company
+            </p>
+            <p className="truncate text-[16px] font-bold tracking-[-0.01em] text-[#111111]">
+              {provider
+                ? `${provider.shortName} · ${provider.name}`
+                : "Electricity Provider"}
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={onChangeProvider}
+          className="shrink-0 text-[14px] font-semibold transition hover:opacity-80"
+          style={{ color: CN.coral }}
+        >
+          Change
+        </button>
+      </div>
 
-        {/* Content */}
-        <div className="px-6 sm:px-8 py-8">
-          <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
-            Meter Details
-          </p>
-          <h2 className="text-3xl font-black tracking-[-0.04em] text-[#171717] sm:text-4xl">
-            Enter Meter Details
-          </h2>
-          <p className="mt-2 text-[#77777c] text-sm">
-            Provide your meter information to proceed
-          </p>
-
-          <div className="mt-8 space-y-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-2">
-                Meter Number
-              </label>
+      {/* Form */}
+      <div className="w-full rounded-[20px] border border-[#ECEEF3] bg-white p-5 shadow-[0_8px_24px_rgba(17,17,17,0.05)] sm:p-6 lg:p-8">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label className="mb-2 block text-[13px] font-semibold text-[#374151]">
+              Meter Number
+            </label>
+            <div className="relative">
+              <span
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                style={{ color: CN.coral }}
+              >
+                <Gauge className="h-4 w-4" strokeWidth={1.75} />
+              </span>
               <Input
                 value={meterNumber}
                 onChange={(e) => onMeterNumberChange(e.target.value)}
-                placeholder="0800 000 0000"
-                className="h-12 rounded-2xl bg-[#f7f7f8] border-transparent shadow-sm focus-visible:ring-0 focus-visible:border-[#f45ca0]"
+                placeholder="Enter meter number"
+                className="h-12 rounded-[12px] border border-[#E5E7EB] bg-white pl-10 text-[14px] shadow-none focus-visible:border-[#A144F7] focus-visible:ring-0"
                 inputMode="numeric"
               />
             </div>
+          </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-2">
-                Meter Type
-              </label>
-              <Select
-                value={meterType}
-                onValueChange={(v) => onMeterTypeChange(v as MeterType)}
-              >
-                <SelectTrigger className="h-12 rounded-2xl bg-[#f7f7f8] w-full justify-between border-transparent shadow-sm focus:ring-0 focus:border-[#f45ca0]">
-                  <SelectValue placeholder="Select" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="prepaid">Prepaid</SelectItem>
-                  <SelectItem value="postpaid">Postpaid</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <Button
-              type="button"
-              onClick={onValidate}
-              className="w-full h-12 rounded-full bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 text-white font-black shadow-sm inline-flex items-center justify-center gap-2"
-              disabled={!meterNumber.trim() || !meterType || validating}
+          <div>
+            <label className="mb-2 block text-[13px] font-semibold text-[#374151]">
+              Meter Type
+            </label>
+            <Select
+              value={meterType}
+              onValueChange={(v) => onMeterTypeChange(v as MeterType)}
             >
-              {validating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden />
-                  Validating…
-                </>
-              ) : (
-                "Validate Meter"    
-              )}
-            </Button>
+              <SelectTrigger className="h-12 w-full rounded-[12px] border border-[#E5E7EB] bg-white text-[14px] shadow-none focus:ring-0 focus:border-[#A144F7]">
+                <SelectValue placeholder="Select meter type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="prepaid">Prepaid</SelectItem>
+                <SelectItem value="postpaid">Postpaid</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onValidate}
+          disabled={!canValidate}
+          className="mt-6 inline-flex h-11 items-center gap-2 rounded-full px-6 text-[13px] font-semibold text-white shadow-[0_12px_28px_rgba(247,72,89,0.35)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          style={{ background: CN.gradient }}
+        >
+          {validating ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              Validating…
+            </>
+          ) : (
+            <>
+              Validate Meter
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
 }
-

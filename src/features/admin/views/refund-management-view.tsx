@@ -1,70 +1,85 @@
-'use client'
+"use client";
 
-import { useMemo, useState } from 'react'
-import Link from 'next/link'
+import { useMemo, useState } from "react";
+import Link from "next/link";
 
-import { AdminPageHeader } from '@/components/admin/layout/admin-page-header'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { mapApiTransactionToRefundRow } from '@/lib/admin/map-refund-row'
-import { useAdminRefunds } from '@/queries/admin'
-import { cn } from '@/lib/utils'
-import type { RefundStatus } from '@/types/admin'
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { mapApiTransactionToRefundRow } from "@/lib/admin/map-refund-row";
+import { useAdminRefunds } from "@/queries/admin";
+import { cn } from "@/lib/utils";
+import type { RefundStatus } from "@/types/admin";
 
 const REFUND_BADGE: Record<RefundStatus, string> = {
-  Initiated: 'bg-sky-50 text-sky-700 border-sky-200',
-  Processing: 'bg-amber-50 text-amber-800 border-amber-200',
-  Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Failed: 'bg-rose-50 text-rose-700 border-rose-200',
-}
+  Initiated: "bg-sky-50 text-sky-700 border-sky-200",
+  Processing: "bg-amber-50 text-amber-800 border-amber-200",
+  Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Failed: "bg-rose-50 text-rose-700 border-rose-200",
+};
 
 function formatNaira(amount: number) {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 0,
-  }).format(amount)
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
 export function RefundManagementView() {
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<'all' | RefundStatus>('all')
-  const [page, setPage] = useState(1)
-  const PAGE_SIZE = 25
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | RefundStatus>("all");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 25;
 
-  const refundQuery = useAdminRefunds({ page, limit: PAGE_SIZE }, true)
+  const refundQuery = useAdminRefunds({ page, limit: PAGE_SIZE }, true);
 
   const apiRows = useMemo(
-    () => (refundQuery.data?.transactions ?? []).map(mapApiTransactionToRefundRow),
+    () =>
+      (refundQuery.data?.transactions ?? []).map(mapApiTransactionToRefundRow),
     [refundQuery.data?.transactions],
-  )
+  );
 
   const rows = useMemo(() => {
     return apiRows.filter((row) => {
-      const byStatus = status === 'all' ? true : row.refundStatus === status
-      const q = query.trim().toLowerCase()
+      const byStatus = status === "all" ? true : row.refundStatus === status;
+      const q = query.trim().toLowerCase();
       const byQuery =
         !q ||
         row.transactionId.toLowerCase().includes(q) ||
         row.userName.toLowerCase().includes(q) ||
         row.serviceType.toLowerCase().includes(q) ||
         row.provider.toLowerCase().includes(q) ||
-        row.paystackReference.toLowerCase().includes(q)
-      return byStatus && byQuery
-    })
-  }, [apiRows, query, status])
+        row.paystackReference.toLowerCase().includes(q);
+      return byStatus && byQuery;
+    });
+  }, [apiRows, query, status]);
 
-  const total = refundQuery.data?.meta.total ?? apiRows.length
+  const total = refundQuery.data?.meta.total ?? apiRows.length;
 
   return (
     <div className="space-y-8">
@@ -72,13 +87,15 @@ export function RefundManagementView() {
         title="Refund Management"
         // description="Monitor refund transactions, track Paystack refund lifecycle, and reconcile refund outcomes."
         breadcrumbs={[
-          { label: 'Admin', href: '/admin' },
-          { label: 'Refund Management' },
+          { label: "Admin", href: "/admin" },
+          { label: "Refund Management" },
         ]}
       />
 
       {refundQuery.isError ? (
-        <p className="text-sm text-rose-600">Could not load refunds. Verify `GET /admin/refunds`.</p>
+        <p className="text-sm text-rose-600">
+          Could not load refunds. Verify `GET /admin/refunds`.
+        </p>
       ) : null}
 
       <Card className="rounded-2xl border-zinc-200/80 bg-white shadow-sm">
@@ -96,7 +113,10 @@ export function RefundManagementView() {
               placeholder="Search transaction ID, user, provider, Paystack reference..."
               className="h-11 max-w-xl rounded-xl border-zinc-200 bg-white placeholder:text-sm"
             />
-            <Select value={status} onValueChange={(v) => setStatus(v as 'all' | RefundStatus)}>
+            <Select
+              value={status}
+              onValueChange={(v) => setStatus(v as "all" | RefundStatus)}
+            >
               <SelectTrigger className="h-11 w-[220px] rounded-xl border-zinc-200 bg-white">
                 <SelectValue placeholder="Refund status" />
               </SelectTrigger>
@@ -127,34 +147,55 @@ export function RefundManagementView() {
               <TableBody>
                 {refundQuery.isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-sm text-zinc-500">
+                    <TableCell
+                      colSpan={8}
+                      className="py-10 text-center text-sm text-zinc-500"
+                    >
                       Loading refunds…
                     </TableCell>
                   </TableRow>
                 ) : rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-sm text-zinc-500">
+                    <TableCell
+                      colSpan={8}
+                      className="py-10 text-center text-sm text-zinc-500"
+                    >
                       No refund records match your filters.
                     </TableCell>
                   </TableRow>
                 ) : (
                   rows.map((row, index) => (
                     <TableRow key={row.id}>
-                       <TableCell>{index + 1}</TableCell>
+                      <TableCell>{index + 1}</TableCell>
                       {/* <TableCell className="font-medium text-zinc-900">{row.transactionId}</TableCell> */}
                       <TableCell>{row.userName}</TableCell>
                       <TableCell>{row.serviceType}</TableCell>
                       <TableCell>{row.provider}</TableCell>
                       <TableCell>{formatNaira(row.amount)}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={cn('rounded-full border', REFUND_BADGE[row.refundStatus])}>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "rounded-full border",
+                            REFUND_BADGE[row.refundStatus],
+                          )}
+                        >
                           {row.refundStatus}
                         </Badge>
                       </TableCell>
                       <TableCell>{row.refundRequestDate}</TableCell>
                       <TableCell className="text-right">
-                        <Button asChild variant="outline" size="sm" className="rounded-lg border-zinc-200">
-                          <Link href={`/admin/refunds/${encodeURIComponent(row.id)}`}>Details</Link>
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="sm"
+                          className="rounded-lg border-zinc-200"
+                        >
+                          <Link
+                            href={`/admin/refunds/${encodeURIComponent(row.id)}`}
+                          >
+                            Details
+                          </Link>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -235,5 +276,5 @@ export function RefundManagementView() {
         </CardContent>
       </Card> */}
     </div>
-  )
+  );
 }

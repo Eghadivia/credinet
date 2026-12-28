@@ -80,6 +80,7 @@ export function AdminUsersTable({
   onSortChange,
   canManageStatus,
   onStatusChange,
+  onDeleteUser,
   statusBusyId,
 }: {
   rows: AdminUserRow[];
@@ -98,6 +99,7 @@ export function AdminUsersTable({
   ) => void;
   canManageStatus: boolean;
   onStatusChange?: (userId: string, status: ApiUserStatus) => void;
+  onDeleteUser?: (userId: string) => void;
   statusBusyId?: string | null;
 }) {
   const sortValue = `${sort}:${order}`;
@@ -110,7 +112,7 @@ export function AdminUsersTable({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search users by name, email, phone, ID…"
-          className="h-11 max-w-md rounded-xl border-zinc-200 bg-white placeholder:text-sm"
+          className="h-11 max-w-md rounded-xl border-zinc-200 bg-white text-zinc-700 placeholder:text-zinc-400 placeholder:text-sm"
         />
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -228,6 +230,22 @@ export function AdminUsersTable({
                           onSelect={() => onStatusChange?.(u.id, "ACTIVE")}
                         >
                           Activate
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="text-rose-600 focus:bg-rose-50 focus:text-rose-600"
+                          disabled={!canManageStatus || statusBusyId === u.id}
+                          onSelect={() => {
+                            if (
+                              window.confirm(
+                                `Are you sure you want to delete ${u.fullName}? This action cannot be undone.`,
+                              )
+                            ) {
+                              onDeleteUser?.(u.id);
+                            }
+                          }}
+                        >
+                          Delete user
                         </DropdownMenuItem>
                         {!canManageStatus ? (
                           <p className="px-2 py-1.5 text-xs text-zinc-500">Requires admin permission</p>

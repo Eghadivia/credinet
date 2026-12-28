@@ -30,6 +30,8 @@ const STATUS_BADGE: Record<TxStatus, string> = {
   Pending: 'bg-amber-50 text-amber-800 border-amber-200',
   Failed: 'bg-rose-50 text-rose-700 border-rose-200',
   Refunded: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Expired: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Cancelled: 'bg-zinc-100 text-zinc-700 border-zinc-200',
 }
 
 function formatCurrency(amount: number) {
@@ -57,6 +59,8 @@ export function AdminTransactionsTable({
   showExport = true,
   dateValue,
   onDateChange,
+  dateRange,
+  onDateRangeChange,
   maxDate,
   showDateFilter = false,
   showStatusFilter = true,
@@ -78,6 +82,9 @@ export function AdminTransactionsTable({
   showExport?: boolean
   dateValue?: string
   onDateChange?: (date: string) => void
+  /** From/To range (YYYY-MM-DD). When provided, replaces the single-date filter. */
+  dateRange?: { from: string; to: string }
+  onDateRangeChange?: (range: { from: string; to: string }) => void
   maxDate?: string
   showDateFilter?: boolean
   /** Hide status dropdown when status is controlled via route tabs (transaction management). */
@@ -120,7 +127,46 @@ export function AdminTransactionsTable({
           className="h-11 max-w-md rounded-xl border-zinc-200 bg-white placeholder:text-sm"
         />
         <div className="flex flex-wrap items-center gap-2">
-          {showDateFilter && dateValue !== undefined && onDateChange ? (
+          {showDateFilter && dateRange && onDateRangeChange ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <Input
+                  type="date"
+                  value={dateRange.from}
+                  max={dateRange.to || maxDate}
+                  onChange={(e) => onDateRangeChange({ ...dateRange, from: e.target.value })}
+                  className="h-11 w-[168px] rounded-xl border-zinc-200 bg-white pl-10"
+                  aria-label="From date"
+                  title="From date"
+                />
+              </div>
+              <span className="text-sm text-zinc-500">to</span>
+              <div className="relative">
+                <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <Input
+                  type="date"
+                  value={dateRange.to}
+                  min={dateRange.from || undefined}
+                  max={maxDate}
+                  onChange={(e) => onDateRangeChange({ ...dateRange, to: e.target.value })}
+                  className="h-11 w-[168px] rounded-xl border-zinc-200 bg-white pl-10"
+                  aria-label="To date"
+                  title="To date"
+                />
+              </div>
+              {dateRange.from || dateRange.to ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 rounded-xl text-zinc-600"
+                  onClick={() => onDateRangeChange({ from: '', to: '' })}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+          ) : showDateFilter && dateValue !== undefined && onDateChange ? (
             <div className="relative">
               <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <Input
@@ -167,7 +213,7 @@ export function AdminTransactionsTable({
               <TableHead className="w-14 text-center">S/N</TableHead>
               {/* <TableHead className="w-35">Transaction ID</TableHead> */}
               <TableHead>Full Name</TableHead>
-              {/* <TableHead>Service</TableHead> */}
+              <TableHead>Service</TableHead>
               <TableHead>Provider</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Status</TableHead>
@@ -178,13 +224,13 @@ export function AdminTransactionsTable({
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-16 text-center text-sm text-zinc-500">
+                <TableCell colSpan={8} className="py-16 text-center text-sm text-zinc-500">
                   Loading transactions…
                 </TableCell>
               </TableRow>
             ) : filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-16 text-center text-sm text-zinc-500">
+                <TableCell colSpan={8} className="py-16 text-center text-sm text-zinc-500">
                   No transactions match your filters.
                 </TableCell>
               </TableRow>
@@ -196,7 +242,7 @@ export function AdminTransactionsTable({
                   <TableCell className="text-center text-sm text-zinc-600">{serial}</TableCell>
                   {/* <TableCell className="font-medium text-zinc-900">{r.id}</TableCell> */}
                   <TableCell className="text-zinc-700">{r.user}</TableCell>
-                  {/* <TableCell className="text-zinc-700">{r.serviceType}</TableCell> */}
+                  <TableCell className="text-zinc-700">{r.serviceType}</TableCell>
                   <TableCell className="text-zinc-700">{r.provider}</TableCell>
                   <TableCell className="text-right font-semibold text-zinc-900">{formatCurrency(r.amount)}</TableCell>
                   <TableCell>

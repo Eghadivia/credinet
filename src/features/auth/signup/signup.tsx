@@ -1,16 +1,20 @@
+"use client";
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
-import HomeHeader from "@/features/home/home-header";
+import Home2Header from "@/features/home-2/home-2-header";
 import { useForm } from "react-hook-form";
 import { SignupFormData, signupSchema } from "@/schemas/auth.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { useRegister } from "@/queries/auth";
 import LoaderBtn from "@/components/global/loader-btn/loader-btn";
+import PasswordSecurityChecklist from "@/components/auth/password-security-checklist";
+import { startOtpCooldown } from "@/lib/otp-cooldown";
 
 export function SignupForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -21,19 +25,25 @@ export function SignupForm() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
   });
 
+  const passwordValue = watch("password") || "";
+
   const onSubmit = async (data: SignupFormData) => {
   try {
-    const res = await registerMutation.mutateAsync(data);
+    const email = data.email.trim().toLowerCase();
+    const res = await registerMutation.mutateAsync({
+      ...data,
+      email,
+    });
 
-     // REDIRECT TO OTP PAGE
-    window.location.href = `/verify-otp?email=${data.email}`;
-    // SUCCESS TOAST
-    toast.success(res.message || "OTP sent successfully");  
+    startOtpCooldown(email, "register");
+    window.location.replace(`/verify-otp?email=${encodeURIComponent(email)}`);
+    toast.success(res.message || "OTP sent successfully");
     
   } catch (error: any) {
     const message =
@@ -45,17 +55,14 @@ export function SignupForm() {
   }
 };
   return (
-    <div className="min-h-screen bg-[#fbfbfb] flex flex-col">
-      <HomeHeader />
+    <div className="u-page relative overflow-hidden flex flex-col">
+      <Home2Header />
 
-      <main className="relative overflow-hidden flex items-center justify-center min-h-[calc(100dvh-80px)]">
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute left-1/2 top-8 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#ffebe9] blur-3xl" />
-          <div className="absolute bottom-0 right-0 h-[320px] w-[320px] rounded-full bg-[#f2e8ff] blur-3xl" />
-        </div>
+      <main className="relative overflow-hidden flex bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] items-center justify-center min-h-[calc(100dvh-80px)]">
+        <div className="u-page-orbs" aria-hidden />
 
         <div className="relative w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-          <Card className="w-full max-w-2xl mx-auto rounded-[32px] shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] bg-white/90 backdrop-blur">
+          <Card className="u-card u-anim-fade-up w-full max-w-2xl mx-auto rounded-[32px] shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] bg-white/90 backdrop-blur">
                 <CardContent className="p-6 sm:p-8">
                   <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
                     Join Credinet
@@ -77,7 +84,7 @@ export function SignupForm() {
                   <Input
                     {...register("firstName")}
                     placeholder="Enter first name"
-                    className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-sm"
+                    className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                   />
 
                   {errors.firstName && (
@@ -93,7 +100,7 @@ export function SignupForm() {
                   <Input
                     {...register("lastName")}
                     placeholder="Enter last name"
-                    className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-sm"
+                    className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                   />
 
                   {errors.lastName && (
@@ -113,7 +120,10 @@ export function SignupForm() {
                   type="email"
                   {...register("email")}
                   placeholder="Enter email address"
-                  className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-sm"
+                  onKeyDown={(e) => {
+                    if (e.key === " ") e.preventDefault();
+                  }}
+                  className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                 />
 
                 {errors.email && (
@@ -125,19 +135,26 @@ export function SignupForm() {
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-neutral-700">
                   Mobile Number{" "}
-                  <span className="text-neutral-100 placeholder:text-sm">
+                  <span className="text-red-500">
                     *
                   </span>
                 </label>
                 <div className="flex gap-2 mt-1">
-                  <div className="flex items-center gap-1 px-3 h-12 rounded-2xl bg-[#f7f7f8] text-sm text-foreground min-w-17.5 justify-center border border-transparent">
-                    +234 <span className="text-muted-foreground text-xs">▼</span>
+                  <div className="flex h-12 items-center justify-center rounded-2xl bg-[#f7f7f8] px-4 text-sm font-semibold text-neutral-900 border border-transparent shrink-0">
+                    🇳🇬 +234
                   </div>
                   <Input
                     {...register("phone")}
                     type="tel"
-                    placeholder="(555) 000-0000"
-                    className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-sm"
+                    placeholder="802 345 6789"
+                    onChange={(e) => {
+                      e.target.value = e.target.value.replace(/\D/g, "");
+                      register("phone").onChange(e);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === " ") e.preventDefault();
+                    }}
+                    className="h-12 flex-1 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                   />
                 </div>
                 {errors.phone && (
@@ -158,15 +175,13 @@ export function SignupForm() {
                     <Input
                       {...register("password")}
                       type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] pr-12 text-neutral-900"
+                      placeholder="Enter password"
+                      onKeyDown={(e) => {
+                        if (e.key === " ") e.preventDefault();
+                      }}
+                      className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] pr-12 text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                     />
 
-                    {errors.password && (
-                      <p className="text-xs text-red-500">
-                        {errors.password.message}
-                      </p>
-                    )}
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
@@ -179,24 +194,27 @@ export function SignupForm() {
                       )}
                     </button>
                   </div>
+                  {errors.password && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {errors.password.message}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-neutral-700 mt-1">
+                  <label className="text-sm font-semibold text-neutral-700">
                     Confirm Password
                   </label>
                   <div className="relative">
                     <Input
                       {...register("confirmPassword")}
                       type={showConfirmPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] pr-12 text-neutral-900"
+                      placeholder="Enter confirm password"
+                      onKeyDown={(e) => {
+                        if (e.key === " ") e.preventDefault();
+                      }}
+                      className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57] pr-12 text-neutral-900 placeholder:text-neutral-400 placeholder:text-sm"
                     />
 
-                    {errors.confirmPassword && (
-                      <p className="text-xs text-red-500">
-                        {errors.confirmPassword.message}
-                      </p>
-                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -211,8 +229,15 @@ export function SignupForm() {
                       )}
                     </button>
                   </div>
+                  {errors.confirmPassword && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {errors.confirmPassword.message}
+                    </p>
+                  )}
                 </div>
               </div>
+
+              <PasswordSecurityChecklist password={passwordValue} />
 
               {/* Terms & Conditions */}
               <div className="flex items-start gap-2 mt-2">

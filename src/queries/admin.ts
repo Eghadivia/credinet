@@ -11,7 +11,9 @@ import type {
   ApiTxStatus,
   UpdatePricingMarkupBody,
   ApiUtilityProvider,
+  CreateAdminInvitationBody,
 } from '@/types/admin-api'
+import type { ProfitListQuery } from '@/types/profit'
 
 export const adminQueryKeys = {
   root: ['admin'] as const,
@@ -19,6 +21,8 @@ export const adminQueryKeys = {
   dashboard: () => [...adminQueryKeys.root, 'dashboard'] as const,
   search: (q: string) => [...adminQueryKeys.root, 'search', q] as const,
   notifications: () => [...adminQueryKeys.root, 'notifications'] as const,
+  weeklyActivity: (date?: string) =>
+    [...adminQueryKeys.root, 'analytics', 'weekly-activity', date ?? 'current'] as const,
   monthlyRevenue: (year: number) => [...adminQueryKeys.root, 'analytics', 'monthly-revenue', year] as const,
   monthlyVolume: (year: number) => [...adminQueryKeys.root, 'analytics', 'tx-volume', year] as const,
   transactions: (q: AdminTransactionListQuery) => [...adminQueryKeys.root, 'transactions', q] as const,
@@ -28,7 +32,16 @@ export const adminQueryKeys = {
   services: () => [...adminQueryKeys.root, 'services'] as const,
   pricing: (q: AdminPricingListQuery) => [...adminQueryKeys.root, 'pricing', q] as const,
   staff: () => [...adminQueryKeys.root, 'staff'] as const,
+  walletTotal: () => [...adminQueryKeys.root, 'wallet-total'] as const,
+  invitations: () => [...adminQueryKeys.root, 'invitations'] as const,
   providerSettings: () => [...adminQueryKeys.root, 'provider-settings'] as const,
+  profitSummary: () => [...adminQueryKeys.root, 'profit', 'summary'] as const,
+  profitHistory: (q: ProfitListQuery) => [...adminQueryKeys.root, 'profit', 'history', q] as const,
+  profitRange: (q: ProfitListQuery) => [...adminQueryKeys.root, 'profit', 'range', q] as const,
+  profitGrouped: (q: ProfitListQuery) => [...adminQueryKeys.root, 'profit', 'grouped', q] as const,
+  profitByService: (q: ProfitListQuery) => [...adminQueryKeys.root, 'profit', 'by-service', q] as const,
+  profitProviders: (serviceType?: string) =>
+    [...adminQueryKeys.root, 'profit', 'providers', serviceType ?? 'all'] as const,
 }
 
 export function useAdminMe(enabled = true) {
@@ -44,6 +57,15 @@ export function useAdminDashboard(enabled = true) {
   return useQuery({
     queryKey: adminQueryKeys.dashboard(),
     queryFn: () => AdminApiService.getDashboard(),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+export function useAdminWeeklyActivity(enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.weeklyActivity(),
+    queryFn: () => AdminApiService.getWeeklyActivity(),
     enabled,
     staleTime: 30_000,
   })
@@ -187,12 +209,16 @@ export function useAdminPricing(query: AdminPricingListQuery, enabled = true) {
 }
 
 export function useUpdatePricingMarkup() {
-  const qc = useQueryClient()
+  const queryClient = useQueryClient()
+
   return useMutation({
-    mutationFn: (body: UpdatePricingMarkupBody) => AdminApiService.updatePricingMarkup(body),
+    mutationFn: AdminApiService.updatePricingMarkup,
+
     onSuccess: () => {
       toast.success('Markup updated')
-      qc.invalidateQueries({ queryKey: [...adminQueryKeys.root, 'pricing'] })
+      queryClient.invalidateQueries({
+        queryKey: ['admin', 'pricing'],
+      })
     },
     onError: (e: Error) => toast.error(e.message),
   })
@@ -228,6 +254,72 @@ export function useAdminStaff(enabled = true) {
   })
 }
 
+export function useAdminWalletTotal(enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.walletTotal(),
+    queryFn: () => AdminApiService.getTotalWalletBalance(),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+export function useAdminInvitations(enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.invitations(),
+    queryFn: () => AdminApiService.listInvitations(),
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export function useCreateAdminInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateAdminInvitationBody) => AdminApiService.createInvitation(body),
+    onSuccess: () => {
+      toast.success('Invitation sent')
+      qc.invalidateQueries({ queryKey: adminQueryKeys.invitations() })
+    },
+    onError: (e: Error) => toast.error(e.message || 'Could not send invitation'),
+  })
+}
+
+export function useResendAdminInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => AdminApiService.resendInvitation(id),
+    onSuccess: () => {
+      toast.success('Invitation resent')
+      qc.invalidateQueries({ queryKey: adminQueryKeys.invitations() })
+    },
+    onError: (e: Error) => toast.error(e.message || 'Could not resend invitation'),
+  })
+}
+
+export function useDeleteAdminInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => AdminApiService.deleteInvitation(id),
+    onSuccess: () => {
+      toast.success('Invitation deleted')
+      qc.invalidateQueries({ queryKey: adminQueryKeys.invitations() })
+    },
+    onError: (e: Error) => toast.error(e.message || 'Could not delete invitation'),
+  })
+}
+
+export function useRevokeAdminInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => AdminApiService.revokeInvitation(id),
+    onSuccess: () => {
+      toast.success('Invitation revoked')
+      qc.invalidateQueries({ queryKey: adminQueryKeys.invitations() })
+    },
+    onError: (e: Error) => toast.error(e.message || 'Could not revoke invitation'),
+  })
+}
+
 export function useCreateStaff() {
   const qc = useQueryClient()
   return useMutation({
@@ -250,5 +342,56 @@ export function useUpdateStaffRole() {
       qc.invalidateQueries({ queryKey: adminQueryKeys.staff() })
     },
     onError: (e: Error) => toast.error(e.message),
+  })
+}
+
+export function useAdminProfitSummary(enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitSummary(),
+    queryFn: () => AdminApiService.getProfitSummary(),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+export function useAdminProfitHistory(query: ProfitListQuery, enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitHistory(query),
+    queryFn: () => AdminApiService.getProfitHistory(query),
+    enabled,
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useAdminProfitRange(query: ProfitListQuery, enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitRange(query),
+    queryFn: () => AdminApiService.getProfitRange(query),
+    enabled,
+  })
+}
+
+export function useAdminProfitGrouped(query: ProfitListQuery, enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitGrouped(query),
+    queryFn: () => AdminApiService.getProfitGrouped(query),
+    enabled,
+  })
+}
+
+export function useAdminProfitByService(query: ProfitListQuery, enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitByService(query),
+    queryFn: () => AdminApiService.getProfitByService(query),
+    enabled,
+  })
+}
+
+export function useAdminProfitProviders(serviceType?: string, enabled = true) {
+  return useQuery({
+    queryKey: adminQueryKeys.profitProviders(serviceType),
+    queryFn: () => AdminApiService.getProfitProviders(serviceType),
+    enabled,
+    staleTime: 60_000,
   })
 }

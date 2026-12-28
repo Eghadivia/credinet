@@ -10,9 +10,16 @@ import { useForm } from "react-hook-form";
 import { useSignIn } from "@/queries/auth";
 import { toast } from "@/components/ui/sonner";
 import LoaderBtn from "@/components/global/loader-btn/loader-btn";
-import HomeHeader from "@/features/home/home-header";
+import Home2Header from "@/features/home-2/home-2-header";
 import { clearClientAuthSession, persistClientAuthSession } from "@/lib/auth/clear-client-session";
 import { getPostLoginPath, syncAdminRbacStorage } from "@/lib/auth/post-login-path";
+import { scheduleAccessTokenRefresh } from "@/lib/auth/schedule-access-token-refresh";
+import { getApiBaseUrl } from "@/lib/api/get-api-url";
+import {
+  hasPaymentGatewayReturnParams,
+  peekPendingPaymentRef,
+  paymentSuccessHrefFromSearch,
+} from "@/lib/payments/payment-return";
 
 const DUMMY_ADMIN_CREDENTIALS = {
   role: "admin",
@@ -33,6 +40,20 @@ export function LoginForm() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+
+    if (hasPaymentGatewayReturnParams(params)) {
+      router.replace(paymentSuccessHrefFromSearch(params));
+      return;
+    }
+
+    const pendingRef = peekPendingPaymentRef();
+    if (pendingRef) {
+      router.replace(
+        `/payment-success?tx_ref=${encodeURIComponent(pendingRef)}`,
+      );
+      return;
+    }
+
     if (params.get("force") !== "1") return;
 
     let cancelled = false;
@@ -40,9 +61,10 @@ export function LoginForm() {
 
     void (async () => {
       try {
-        const base = process.env.NEXT_PUBLIC_API_URL;
+        const base = getApiBaseUrl();
         if (base) {
-          await fetch(`${base}/auth/logout`, {
+          const logoutUrl = `${base.replace(/\/$/, "")}/auth/logout`;
+          await fetch(logoutUrl, {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
@@ -67,45 +89,15 @@ export function LoginForm() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      emailOrPhone: "",
+      password: "",
+      rememberMe: true,
+    },
   });
 const { mutate: signIn, isPending: pending} = useSignIn();
 
-// const onSubmit = (data: LoginFormData) => {
-//   setErrorMsg("");
 
-//   signIn(
-//     {
-//       emailOrPhone: data.emailOrPhone,
-//       password: data.password,
-//     },
-//     {
-//       onSuccess: (res) => {         
-//         toast.success(res.message || "OTP sent successfully");   
-//         console.log("res:", res);
-              
-//         if (res?.accessToken) {      
-//           Cookies.set("accessToken", res.accessToken, {
-//             sameSite: "lax",
-//             secure: process.env.NODE_ENV === "production",
-//             path: "/",
-//           });
-//           localStorage.setItem("token", res.accessToken);
-//           setAccessToken(res.accessToken);
-//         }
-//         window.location.assign("/dashboard");
-//       },
-
-//       onError: (error: any) => {
-//         const message =
-//           error?.response?.data?.message ||
-//           error?.message ||
-//           "Login failed";
-
-//         setErrorMsg(message);
-//       },
-//     }
-//   );
-// };
   const onSubmit = (data: LoginFormData) => {
   setErrorMsg("");
 
@@ -122,22 +114,25 @@ const { mutate: signIn, isPending: pending} = useSignIn();
   if (matchedDummyAdmin) {
     const fakeToken = matchedDummyAdmin.token;
 
-    persistClientAuthSession(fakeToken);
+    persistClientAuthSession(fakeToken, undefined, undefined, {
+      resetActivity: true,
+    });
 
     toast.success("Admin (dummy) login — not a real JWT");
 
-    const path = getPostLoginPath(matchedDummyAdmin.role, fakeToken);
+        const path = getPostLoginPath(matchedDummyAdmin.role, fakeToken);
     syncAdminRbacStorage(path, matchedDummyAdmin.role, fakeToken);
-    window.location.assign(path);
+    window.location.replace(path);
 
     return;
   }
 
-  // ✅ NORMAL LOGIN API
+  // ✅ NORMAL LOGIN API — email always sent lowercase
   signIn(
     {
-      emailOrPhone: data.emailOrPhone,
+      emailOrPhone: email,
       password: data.password,
+      rememberMe: data.rememberMe ?? true,
     },
     {
       onSuccess: (res) => {
@@ -150,11 +145,24 @@ const { mutate: signIn, isPending: pending} = useSignIn();
           return;
         }
 
-        persistClientAuthSession(res.accessToken);
+        persistClientAuthSession(
+          res.accessToken,
+          {
+            accessTokenCreatedAt: res.accessTokenCreatedAt,
+            accessTokenExpiresAt: res.accessTokenExpiresAt,
+            refreshTokenCreatedAt: res.refreshTokenCreatedAt,
+            refreshTokenExpiresAt: res.refreshTokenExpiresAt,
+          },
+          (res as any).refreshToken,
+          { resetActivity: true },
+        );
+        scheduleAccessTokenRefresh({
+          accessTokenExpiresAt: res.accessTokenExpiresAt,
+        });
 
         const path = getPostLoginPath(res.role, res.accessToken);
         syncAdminRbacStorage(path, res.role, res.accessToken);
-        window.location.assign(path);
+        window.location.replace(path);
       },
 
       onError: (error: any) => {
@@ -163,36 +171,45 @@ const { mutate: signIn, isPending: pending} = useSignIn();
           error?.message ||
           "Login failed";
 
+        const isUnverified =
+          typeof message === "string" &&
+          message.toLowerCase().includes("account not verified");
+
+        if (isUnverified) {
+          toast.info("Please verify your account with the OTP sent to your email.");
+          window.location.assign(
+            `/verify-otp?email=${encodeURIComponent(email)}&resend=1`,
+          );
+          return;
+        }
+
         setErrorMsg(message);
       },
     }
   );
 };
 return (
-    <div className="min-h-screen bg-[#fbfbfb]">
-      <HomeHeader />
+    <div className="u-page relative overflow-hidden">
+      <Home2Header />
 
-      <main className="relative overflow-hidden flex items-center justify-center min-h-[calc(100dvh-80px)]">
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute left-1/2 top-8 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#ffebe9] blur-3xl" />
-          <div className="absolute bottom-0 right-0 h-[320px] w-[320px] rounded-full bg-[#f2e8ff] blur-3xl" />
-        </div>
+      <main className="relative overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] flex items-center justify-center min-h-[calc(100dvh-80px)]">
+        <div className="u-page-orbs" aria-hidden />
 
         <div className="relative w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-          <div className="mx-auto w-full max-w-xl rounded-[32px] bg-white/90 backdrop-blur border border-[#f0eeee] shadow-[0_24px_70px_rgba(23,23,23,0.08)] p-6 sm:p-8">
+          <div className="u-card u-anim-fade-up mx-auto w-full max-w-xl p-6 sm:p-8">
                 <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
                   Welcome back
                 </p>
                 <h1 className="text-3xl sm:text-5xl font-black tracking-[-0.05em] text-[#171717] mb-2">
                   Log in
                 </h1>
-                <p className="text-sm sm:text-base text-[#77777c] mb-8">
+                <p className="text-sm sm:text-base text-[#1c1c1c] mb-8 mt-2">
                   Use your email/phone and password to continue.
                 </p>
 
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-neutral-700 mb-3">
+                    <label className="text-sm font-semibold text-[#1c1c1c] mb-3">
                       Email or phone
                     </label>
                     <Input
@@ -210,7 +227,7 @@ return (
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-neutral-700 mb-3">
+                    <label className="text-sm font-semibold text-[#1c1c1c] mb-3">
                       Password
                     </label>
 
@@ -246,12 +263,23 @@ return (
                   )}
 
                   <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2 text-sm text-[#1c1c1c] font-medium cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-neutral-300 accent-[#ff5a57]"
+                        {...register("rememberMe")}
+                      />
+                      Remember me
+                    </label>
                     <Link
                       href="/forgot-password"
-                      className="text-sm text-neutral-700 font-medium hover:underline"
+                      className="text-sm text-[#1c1c1c] font-medium hover:underline"
                     >
                       Forgot password?
                     </Link>
+                  </div>
+
+                  <div className="flex items-center justify-end">
                     <Link
                       href="/signup"
                     className="text-sm font-black text-[#ff5a57] hover:underline"
@@ -264,13 +292,13 @@ return (
                     type="submit"
                     disabled={pending}
                     loading={pending}
-                    className="w-full h-12 rounded-full text-base font-black mt-2 bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 cursor-pointer"
+                    className="w-full h-12 rounded-full text-base font-black mt-2 bg-linear-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 cursor-pointer"
                   >
                     Login
                   </LoaderBtn>
                 </form>
 
-                <p className="mt-6 text-xs text-neutral-500">
+                <p className="mt-6 text-xs text-[#1c1c1c]">
                   By continuing you agree to our{" "}
                   <Link href="/terms" className="underline hover:text-neutral-800">
                     Terms

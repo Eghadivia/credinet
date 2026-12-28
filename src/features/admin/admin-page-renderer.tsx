@@ -14,6 +14,7 @@ import {
 } from '@/features/admin/views/admin-extended-views'
 import { AdminNotificationsView, AdminProfileView } from '@/features/admin/views/core-views'
 import { RefundManagementView } from '@/features/admin/views/refund-management-view'
+import { ProfitMarkupView } from '@/features/admin/views/profit-markup-view'
 import { RevenueAnalyticsView } from '@/features/admin/views/revenue-analytics-view'
 import { ServiceManagementView } from '@/features/admin/views/service-management-view'
 import { SupportTicketDetailView, SupportTicketsView } from '@/features/admin/views/support-views'
@@ -21,6 +22,7 @@ import { TransactionDetailPageView } from '@/features/admin/views/transaction-de
 import { TransactionsWorkspaceView } from '@/features/admin/views/transactions-workspace-view'
 import { UserDetailPageView } from '@/features/admin/views/user-detail-page-view'
 import { UsersWorkspaceView } from '@/features/admin/views/users-workspace-view'
+import { AdminInvitationsView } from '@/features/admin/views/admin-invitations-view'
 import { VtuDashboardView } from '@/features/admin/views/vtu-dashboard-view'
 import type { TxStatus } from '@/types/admin'
 
@@ -91,6 +93,7 @@ export function AdminPageRenderer({ slug }: { slug?: string[] }) {
     return <RefundManagementView />
   }
   if (first === 'revenue') return <RevenueAnalyticsView />
+  if (first === 'profit') return <ProfitMarkupView />
   if (first === 'profile') return <AdminProfileView />
   if (first === 'notifications') return <AdminNotificationsView />
 
@@ -98,6 +101,7 @@ export function AdminPageRenderer({ slug }: { slug?: string[] }) {
   if (first === 'databundle') return <ServiceManagementView module="databundle" />
   if (first === 'electricity') return <ServiceManagementView module="electricity" />
   if (first === 'cable') return <ServiceManagementView module="cable" />
+  if (first === 'education') return <ServiceManagementView module="education" />
 
   if (first === 'transactions') {
     if (segments.length === 2 && second && !RESERVED_TX.has(second)) {
@@ -105,6 +109,8 @@ export function AdminPageRenderer({ slug }: { slug?: string[] }) {
     }
     return <TransactionsWorkspaceView mode={transactionModeFromSegment(second)} />
   }
+
+  if (first === 'invitations') return <AdminInvitationsView />
 
   if (first === 'users') {
     if (segments.length === 2 && second && !RESERVED_USERS.has(second)) {

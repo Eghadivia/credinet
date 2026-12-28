@@ -11,6 +11,7 @@ import Script from "next/script";
 import { NetworkStatus } from "@/components/global/network-status/network-status";
 import { Toaster } from "sonner";
 import { ReactQueryProvider } from "@/providers/ReactQueryProvider";
+import PaymentReturnRescue from "@/components/payments/payment-return-rescue";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -51,13 +52,16 @@ export default function RootLayout({
         <ReactQueryProvider>
           <GlobalLoader>
             <NetworkStatus />
+            <PaymentReturnRescue />
 
             {children}
 
             <Toaster richColors position="bottom-right" />
           </GlobalLoader>
 
-          <Analytics />
+          {process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL ? (
+            <Analytics />
+          ) : null}
         </ReactQueryProvider>
 
         <Script

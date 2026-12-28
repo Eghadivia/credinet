@@ -40,6 +40,8 @@ export type InitiateDataPayload = {
 
 export type InitiateDataResponse = {
   message: string;
-  authorization_url: string;
   reference: string;
+  status?: string;
+  authorization_url?: string;
+  paymentUrl?: string;
 };

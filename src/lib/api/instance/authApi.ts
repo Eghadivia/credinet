@@ -1,6 +1,6 @@
 import { createAxiosInstance } from "../createAxiosInstance";
+import { getApiBaseUrl } from "../get-api-url";
 
-
-const authApi = createAxiosInstance(process.env.NEXT_PUBLIC_API_URL!);
+const authApi = createAxiosInstance(getApiBaseUrl());
 
 export default authApi;

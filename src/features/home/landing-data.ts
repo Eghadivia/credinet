@@ -19,10 +19,10 @@ export type ServiceItem = {
 };
 
 export const navLinks = [
-  { href: '#services', label: 'Services' },
-  { href: '#how', label: 'How it works' },
-  { href: '#security', label: 'Security' },
-  { href: '#faq', label: 'FAQ' },
+  { href: '/services', label: 'Services' },
+  { href: '/how-it-works', label: 'How it works' },
+  { href: '/security', label: 'Security' },
+  { href: '/faq', label: 'FAQ' },
 ];
 
 export const services: ServiceItem[] = [
@@ -99,7 +99,7 @@ export const reviews = [
 export const faqs = [
   [
     'Do I need a wallet to use Credinet?',
-    'No. You can pay securely and complete each transaction directly.',
+    'Yes. Fund your CrediNet wallet with a bank transfer to your virtual account, then pay for airtime, data and bills from that balance.',
   ],
   [
     'How fast are purchases delivered?',

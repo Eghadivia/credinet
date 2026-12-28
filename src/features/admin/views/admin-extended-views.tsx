@@ -496,7 +496,6 @@ export function RefundDetailView({ id }: { id: string }) {
     <div className="space-y-8">
       <AdminPageHeader
         title="Refund details"
-        description="Single refund / transaction view. Uses `GET /admin/transactions/:id` when available."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Refunds', href: '/admin/refunds' },

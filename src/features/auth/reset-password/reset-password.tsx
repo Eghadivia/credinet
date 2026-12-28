@@ -6,28 +6,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Eye, EyeOff } from "lucide-react";
-import HomeHeader from "@/features/home/home-header";
+import Home2Header from "@/features/home-2/home-2-header";
 import { toast } from "sonner";
 import { useResetPassword } from "@/queries/auth";
 import LoaderBtn from "@/components/global/loader-btn/loader-btn";
+import PasswordSecurityChecklist from "@/components/auth/password-security-checklist";
+import { isStrongPassword } from "@/lib/password-rules";
 
 export default function ResetPassword() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const email = searchParams.get("email");
+  const email = searchParams.get("email")?.trim().toLowerCase() ?? null;
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const resetPasswordMutation = useResetPassword();
-
-  const hasLength = password.length >= 12;
-  const hasMix =
-    /[A-Za-z]/.test(password) &&
-    /[0-9]/.test(password) &&
-    /[^A-Za-z0-9]/.test(password);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +38,7 @@ export default function ResetPassword() {
       return;
     }
 
-    if (!hasLength || !hasMix) {
+    if (!isStrongPassword(password)) {
       toast.error("Password does not meet security requirements");
       return;
     }
@@ -68,12 +64,12 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbfbfb] flex flex-col">
-      <HomeHeader />
+    <div className="u-page relative overflow-hidden flex flex-col">
+      <Home2Header />
 
-      <div className="relative flex-1 flex items-center justify-center p-4">
-        <div className="pointer-events-none absolute left-1/2 top-8 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#ffebe9] blur-3xl" />
-        <Card className="relative w-full max-w-md shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] rounded-[32px] bg-white/90">
+      <div className="relative overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] flex items-center justify-center min-h-[calc(100dvh-80px)]">
+        <div className="u-page-orbs" aria-hidden />
+        <Card className="u-card u-anim-fade-up relative w-full max-w-md shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] rounded-[32px] bg-white/90">
           <CardContent className="p-8">
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
@@ -135,31 +131,7 @@ export default function ResetPassword() {
               </div>
 
               {/* Checklist */}
-              <div className="bg-[#f7f7f8] rounded-2xl p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Security Checklist
-                </p>
-
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-4 h-4 rounded-full ${
-                      hasLength ? "bg-green-500" : "bg-gray-300"
-                    }`}
-                  />
-                  <span className="text-sm">At least 12 characters</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-4 h-4 rounded-full ${
-                      hasMix ? "bg-green-500" : "bg-gray-300"
-                    }`}
-                  />
-                  <span className="text-sm">
-                    Letters, numbers & symbols
-                  </span>
-                </div>
-              </div>
+              <PasswordSecurityChecklist password={password} />
 
               {/* Submit */}
               <LoaderBtn

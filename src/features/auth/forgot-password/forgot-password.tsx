@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import HomeHeader from "@/features/home/home-header";
+import Home2Header from "@/features/home-2/home-2-header";
 import { useForgotPassword } from "@/queries/auth";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import LoaderBtn from "@/components/global/loader-btn/loader-btn";
+import { startOtpCooldown } from "@/lib/otp-cooldown";
 
 
 export default function ForgotPassword() {
@@ -20,12 +21,16 @@ export default function ForgotPassword() {
     e.preventDefault();
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       const res = await forgotPasswordMutation.mutateAsync({
-        emailOrPhone: email,
+        emailOrPhone: normalizedEmail,
       });
 
-      toast.success(res.message || "OTP sent successfully");     
-      router.push(`/verify-otp?email=${email}&type=reset`);
+      toast.success(res.message || "OTP sent successfully");
+      startOtpCooldown(normalizedEmail, "reset");
+      router.push(
+        `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&type=reset`,
+      );
     } catch (error: any) {
       const message =
         error?.response?.data?.message ||
@@ -37,12 +42,12 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbfbfb]">
-      <HomeHeader />
+    <div className="u-page relative overflow-hidden">
+      <Home2Header />
 
-      <div className="relative flex items-center justify-center px-4 py-20">
-        <div className="pointer-events-none absolute left-1/2 top-8 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#ffebe9] blur-3xl" />
-        <div className="relative w-full max-w-lg bg-white/90 rounded-[32px] p-8 shadow-[0_24px_70px_rgba(23,23,23,0.08)] border border-[#f0eeee]">
+      <div className="relative overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] flex items-center justify-center min-h-[calc(100dvh-80px)]">
+        <div className="u-page-orbs" aria-hidden />
+        <div className="u-card u-anim-fade-up relative w-full max-w-lg p-8">
           <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
             Password help
           </p>
@@ -50,14 +55,14 @@ export default function ForgotPassword() {
             Forgot Password
           </h1>
 
-          <p className="text-base text-[#77777c] mb-8">
+          <p className="text-base text-[#1c1c1c] mb-8">
             Enter your registered email address and we’ll send you a one-time
             password (OTP) to reset your password.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="text-sm font-semibold text-neutral-600 mb-3">
+              <label className="text-sm font-semibold text-[#1c1c1c] mb-3">
                 Email Address
               </label>
 

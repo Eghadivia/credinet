@@ -45,6 +45,7 @@ export function AdminTopbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }
   }, [meQuery.data])
 
   const today = new Intl.DateTimeFormat('en-NG', {
+    timeZone: 'Africa/Lagos',
     weekday: 'long',
     year: 'numeric',
     month: 'long',

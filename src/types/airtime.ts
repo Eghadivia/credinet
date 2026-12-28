@@ -19,25 +19,25 @@ export const NETWORK_PROVIDERS: NetworkProvider[] = [
     id: 'mtn',
     name: 'MTN Nigeria',
     logo: '/mtn-logo.png',
-    status: 'ACTIVE & AVAILABLE',
+    status: 'Active & Available',
   },
   {
     id: 'airtel',
     name: 'Airtel Nigeria',
     logo: '/airtel-logo.png',
-    status: 'INSTANT ACTIVATION',
+    status: 'Instant Activation',
   },
   {
     id: 'glo',
     name: 'Globacom (Glo)',
     logo: '/glo-logo.png',
-    status: 'INSTANT DELIVERY',
+    status: 'Instant Delivery',
   },
   {
     id: '9mobile',
     name: '9mobile',
     logo: '/9mobile-logo.png',
-    status: 'RELIABLE NETWORK',
+    status: 'Reliable Network',
   },
 ];
 

@@ -1,4 +1,5 @@
 import axiosInstance from "@/lib/api/axios-instance";
+import { withPaymentCallback } from "@/lib/payments/payment-return";
 import {
   DataPlanDto,
   DataTypesResponse,
@@ -59,10 +60,13 @@ export async function fetchDataPlans(provider: string, serviceId?: string) {
 export async function initiateDataPayment(
   payload: InitiateDataPayload,
 ): Promise<InitiateDataResponse> {
-  const { data } = await axiosInstance.post<InitiateDataResponse>("/data", payload);
+  const { data } = await axiosInstance.post<InitiateDataResponse>(
+    "/data",
+    withPaymentCallback(payload),
+  );
 
-  if (!data?.authorization_url) {
-    throw new Error(data?.message || "Payment initialization failed");
+  if (!data?.reference) {
+    throw new Error(data?.message || "Purchase failed");
   }
 
   return data;

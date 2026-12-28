@@ -1,12 +1,23 @@
 import axios, { AxiosInstance } from "axios";
 import { toast } from "sonner";
 
-import { persistClientAuthSession, redirectToLoginAfterAuthFailure } from "@/lib/auth/clear-client-session";
+import { getApiBaseUrl } from "@/lib/api/get-api-url";
+import { redirectToLoginAfterAuthFailure, isPaymentReturnPath } from "@/lib/auth/clear-client-session";
 import { getBrowserAuthToken } from "@/lib/auth/get-browser-auth-token";
+import {
+  InactivityExpiredError,
+  refreshAccessToken,
+} from "@/lib/auth/schedule-access-token-refresh";
 
-export const createAxiosInstance = (baseURL: string): AxiosInstance => {
+const REFRESH_PATH = "/auth/refresh";
+
+function isRefreshRequest(url: string | undefined): boolean {
+  return Boolean(url?.includes(REFRESH_PATH));
+}
+
+export const createAxiosInstance = (baseURL?: string): AxiosInstance => {
   const instance = axios.create({
-    baseURL,
+    baseURL: baseURL || getApiBaseUrl(),
     withCredentials: true, // IMPORTANT for refresh cookie
     headers: {
       "Content-Type": "application/json",
@@ -17,6 +28,11 @@ export const createAxiosInstance = (baseURL: string): AxiosInstance => {
   // REQUEST INTERCEPTOR
   // =========================
   instance.interceptors.request.use((config) => {
+    // Dynamic base URL resolution for LAN IP & Production fallback
+    if (!config.baseURL || (typeof window !== "undefined" && window.location.hostname !== "localhost" && config.baseURL.includes("localhost"))) {
+      config.baseURL = getApiBaseUrl();
+    }
+
     const token = getBrowserAuthToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -34,40 +50,45 @@ export const createAxiosInstance = (baseURL: string): AxiosInstance => {
       const originalRequest = error.config;
 
       if (error.response?.status === 401 && !originalRequest._retry) {
-        originalRequest._retry = true
+        const onPaymentReturn =
+          typeof window !== "undefined" &&
+          isPaymentReturnPath(window.location.pathname);
 
-        const token = getBrowserAuthToken()
-        const isJwt = Boolean(token && token.split('.').length === 3)
+        if (isRefreshRequest(originalRequest?.url)) {
+          if (!onPaymentReturn) {
+            toast.error("Session expired. Please login again.");
+            redirectToLoginAfterAuthFailure();
+          }
+          return Promise.reject(error);
+        }
 
-        /** Opaque dev tokens cannot be refreshed; avoid logout loop (see login dummy credentials). */
+        originalRequest._retry = true;
+
+        const token = getBrowserAuthToken();
+        const isJwt = Boolean(token && token.split(".").length === 3);
+
         if (!isJwt) {
-          return Promise.reject(error)
+          if (!onPaymentReturn) {
+            redirectToLoginAfterAuthFailure();
+          }
+          return Promise.reject(error);
         }
 
         try {
-          const res = await axios.post(
-            `${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`,
-            {},
-            { withCredentials: true }
-          );
-
-          const newAccessToken =
-            (res.data as { accessToken?: string; token?: string; access_token?: string })?.accessToken ??
-            (res.data as { token?: string })?.token ??
-            (res.data as { access_token?: string })?.access_token;
-
-          if (!newAccessToken || typeof newAccessToken !== "string") {
-            throw new Error("Refresh response missing access token");
-          }
-
-          persistClientAuthSession(newAccessToken);
+          const newAccessToken = await refreshAccessToken();
 
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
 
           return instance(originalRequest);
         } catch (err) {
-          toast.error("Session expired. Please login again.");
-          redirectToLoginAfterAuthFailure();
+          if (
+            !(err instanceof InactivityExpiredError) &&
+            (typeof window === "undefined" ||
+              !isPaymentReturnPath(window.location.pathname))
+          ) {
+            toast.error("Session expired. Please login again.");
+            redirectToLoginAfterAuthFailure();
+          }
           return Promise.reject(err);
         }
       }

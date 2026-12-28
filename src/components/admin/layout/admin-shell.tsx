@@ -9,12 +9,14 @@ import { AdminRouteGuard } from '@/components/admin/layout/admin-route-guard'
 import { AdminSidebar } from '@/components/admin/layout/admin-sidebar'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { useAdminRbac } from '@/context/admin-rbac-provider'
 import { useLogout } from '@/queries/auth'
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const logoutMutation = useLogout()
+  const { roleLabel } = useAdminRbac()
 
   const handleLogout = () => {
     logoutMutation.mutate(undefined, {
@@ -23,7 +25,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-zinc-50">
+    <div className="u-page-bg flex h-dvh overflow-hidden">
       <AdminSidebar
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((v) => !v)}
@@ -40,7 +42,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
               <div>
                 <p className="text-sm font-semibold text-white">CrediNet</p>
-                <p className="text-xs text-zinc-400">CrediNet Admin</p>
+                <p className="text-xs text-zinc-400">{roleLabel}</p>
               </div>
             </div>
           </div>
@@ -78,7 +80,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </Button>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-zinc-900">CrediNet Admin</p>
+            <p className="truncate text-sm font-semibold text-zinc-900">{roleLabel}</p>
             <p className="text-xs text-zinc-500">VTU console</p>
           </div>
         </header>

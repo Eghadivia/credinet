@@ -1,6 +1,7 @@
 import type { ApiServiceType } from '@/types/admin-api'
+import { lagosCalendarDate } from '@/lib/time/lagos'
 
-export type ServiceManagementModule = 'all' | 'airtime' | 'databundle' | 'electricity' | 'cable'
+export type ServiceManagementModule = 'all' | 'airtime' | 'databundle' | 'electricity' | 'cable' | 'education'
 
 export type ServiceTxModule = Exclude<ServiceManagementModule, 'all'>
 
@@ -10,6 +11,7 @@ export const MODULE_API_TYPE: Record<ServiceTxModule, ApiServiceType> = {
   databundle: 'DATA',
   electricity: 'ELECTRICITY',
   cable: 'CABLE',
+  education: 'EDUCATION',
 }
 
 export function moduleToApiType(module: ServiceTxModule): ApiServiceType {
@@ -25,33 +27,34 @@ export function moduleTitle(module: ServiceManagementModule): string {
   if (module === 'airtime') return 'Airtime services'
   if (module === 'databundle') return 'Data bundle services'
   if (module === 'electricity') return 'Electricity services'
+  if (module === 'education') return 'Education services'
   return 'Cable TV services'
 }
 
-/** `YYYY-MM-DD` in local timezone */
+/** `YYYY-MM-DD` in Africa/Lagos */
 export function todayDateInputValue(): string {
-  const n = new Date()
-  const y = n.getFullYear()
-  const m = String(n.getMonth() + 1).padStart(2, '0')
-  const d = String(n.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  return lagosCalendarDate()
 }
 
-/** ISO bounds for a calendar day (local) — pass to API `from` / `to` */
+/** Calendar-day bounds for the API. The backend treats `YYYY-MM-DD` as Africa/Lagos. */
 export function dayBoundsIso(dateInput: string): { from: string; to: string } {
-  const [y, m, d] = dateInput.split('-').map(Number)
-  if (!y || !m || !d) {
-    const t = todayDateInputValue()
-    return dayBoundsIso(t)
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput)
+  if (!match) {
+    const today = todayDateInputValue()
+    return { from: today, to: today }
   }
-  const start = new Date(y, m - 1, d, 0, 0, 0, 0)
-  const end = new Date(y, m - 1, d, 23, 59, 59, 999)
-  return { from: start.toISOString(), to: end.toISOString() }
+  return { from: dateInput, to: dateInput }
 }
 
 export function formatDisplayDate(dateInput: string): string {
-  const [y, m, d] = dateInput.split('-').map(Number)
-  const dt = new Date(y, (m ?? 1) - 1, d ?? 1)
-  if (Number.isNaN(dt.getTime())) return dateInput
-  return dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput)
+  if (!match) return dateInput
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
 }

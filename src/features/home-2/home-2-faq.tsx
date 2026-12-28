@@ -19,7 +19,7 @@ const faqs = [
   {
     question: 'Do I need a wallet to use CrediNet?',
     answer:
-      'No. CrediNet uses a direct payment model, so you can pay securely for each transaction without maintaining a wallet balance. Simply choose your service, complete your payment, and we’ll process your request instantly.',
+      'Yes. Transfer to your CrediNet virtual account to fund your wallet, then purchases are paid from that balance. Each virtual account shows its platform fee (for example a flat charge from PalmPay or 9Payment). Your wallet is credited with the amount after that fee. Failed deliveries are refunded back to the same wallet.',
     icon: WalletCards,
   },
   {

@@ -5,6 +5,7 @@ export interface UserProfile {
   email: string;
   phone: string;
   isVerified: boolean;
+  role?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -12,6 +13,7 @@ export interface UserProfile {
 export interface SignInFormData {
   emailOrPhone: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface RegisterFormData {

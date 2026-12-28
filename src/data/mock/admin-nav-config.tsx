@@ -1,7 +1,9 @@
 import {
+  BadgePercent,
   BarChart3,
   Bell,
   Cable,
+  GraduationCap,
   LayoutDashboard,
   Plug,
   Radio,
@@ -9,6 +11,7 @@ import {
   RefreshCw,
   Settings,
   Ticket,
+  UserPlus,
   Users,
   Zap,
 } from 'lucide-react'
@@ -29,6 +32,12 @@ export const ADMIN_NAV: AdminNavItem[] = [
     permission: 'users',
   },
   {
+    label: 'Admin invitations',
+    href: '/admin/invitations',
+    icon: UserPlus,
+    permission: 'admins',
+  },
+  {
     label: 'Transaction Management',
     href: '/admin/transactions',
     icon: Receipt,
@@ -39,6 +48,12 @@ export const ADMIN_NAV: AdminNavItem[] = [
     href: '/admin/refunds',
     icon: RefreshCw,
     permission: 'refunds',
+  },
+  {
+    label: 'Profit / Markup',
+    href: '/admin/profit',
+    icon: BadgePercent,
+    permission: 'profit',
   },
   {
     label: 'Airtime Services',
@@ -63,6 +78,12 @@ export const ADMIN_NAV: AdminNavItem[] = [
     href: '/admin/cable',
     icon: Cable,
     permission: 'cable',
+  },
+  {
+    label: 'Education Services',
+    href: '/admin/education',
+    icon: GraduationCap,
+    permission: 'education',
   },
   {
     label: 'Provider Settings',
@@ -140,13 +161,16 @@ export const ADMIN_PATH_PERMISSIONS: Record<string, AdminPermission> = {
   '': 'dashboard',
   transactions: 'transactions',
   refunds: 'refunds',
+  profit: 'profit',
   services: 'services',
   users: 'users',
+  invitations: 'admins',
   support: 'support',
   airtime: 'airtime',
   databundle: 'databundle',
   electricity: 'electricity',
   cable: 'cable',
+  education: 'education',
   reports: 'reports',
   revenue: 'revenue',
   profile: 'dashboard',

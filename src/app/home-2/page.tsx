@@ -9,7 +9,7 @@ import Home2Services from '@/features/home-2/home-2-services';
 
 export default function Home2Page() {
   return (
-    <main className="min-h-screen bg-[#f7f8ff] text-[#111111]">
+    <main className="u-page">
       <Home2Header />
       <Home2Hero />
       <Home2Services />

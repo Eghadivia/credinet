@@ -1,6 +1,8 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
 
 import { AdminPageHeader } from '@/components/admin/layout/admin-page-header'
 import { Button } from '@/components/ui/button'
@@ -9,7 +11,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { AuthService } from '@/services/auth.api'
+import { getRoleLabel } from '@/lib/admin/rbac'
+import { normalizeAdminRbacRole } from '@/lib/auth/post-login-path'
 import { useAdminMe, useAdminNotifications } from '@/queries/admin'
+import { formatLagosTime } from '@/lib/time/lagos'
 
 export function AdminSettingsView() {
   return (
@@ -71,16 +77,82 @@ export function AdminSettingsView() {
 
 export function AdminProfileView() {
   const meQuery = useAdminMe(true)
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
-  const fullName = meQuery.data
-    ? `${meQuery.data.firstName ?? ''} ${meQuery.data.lastName ?? ''}`.trim() || meQuery.data.email || 'Admin'
-    : ''
+  useEffect(() => {
+    if (meQuery.data) {
+      setFirstName(meQuery.data.firstName || '')
+      setLastName(meQuery.data.lastName || '')
+      setEmail(meQuery.data.email || '')
+      setPhone(meQuery.data.phone || '')
+    }
+  }, [meQuery.data])
+
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!firstName.trim() || !lastName.trim()) {
+      toast.error('First name and last name are required')
+      return
+    }
+
+    try {
+      setIsUpdating(true)
+      await AuthService.updateProfile({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phone: phone.trim(),
+      })
+      toast.success('Admin profile updated successfully')
+      meQuery.refetch()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update profile')
+    } finally {
+      setIsUpdating(false)
+    }
+  }
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!currentPassword) {
+      toast.error('Please enter your current password')
+      return
+    }
+    if (!newPassword || newPassword.length < 6) {
+      toast.error('New password must be at least 6 characters')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('New passwords do not match')
+      return
+    }
+
+    try {
+      setIsChangingPassword(true)
+      await AuthService.changePassword(currentPassword, newPassword)
+      toast.success('Password updated successfully')
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to change password')
+    } finally {
+      setIsChangingPassword(false)
+    }
+  }
 
   return (
     <div className="space-y-8">
       <AdminPageHeader
         title="Admin profile"
-        description="Admin Details"
+        description="Manage your account profile and password security."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Profile' },
@@ -91,46 +163,136 @@ export function AdminProfileView() {
         <p className="text-sm text-rose-600">Could not load profile. Check your session and admin role.</p>
       ) : null}
 
-      <Card className="max-w-2xl rounded-2xl border-zinc-200/80 bg-white shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-lg text-zinc-900">Personal details</CardTitle>
-          <CardDescription className="text-zinc-600">Read-only view of the authenticated admin user.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {meQuery.isLoading ? (
-            <>
-              <Skeleton className="h-11 sm:col-span-2" />
-              <Skeleton className="h-11" />
-              <Skeleton className="h-11" />
-            </>
-          ) : meQuery.data ? (
-            <>
-              <div className="space-y-2 sm:col-span-2">
-                <Label>Full name</Label>
-                <Input readOnly value={fullName} className="h-11 rounded-xl bg-zinc-50" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="rounded-2xl border-zinc-200/80 bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-lg text-zinc-900">Personal details</CardTitle>
+            <CardDescription className="text-zinc-600">Update your basic profile information.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {meQuery.isLoading ? (
+              <div className="space-y-4">
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </div>
+            ) : (
+              <form onSubmit={handleUpdateProfile} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="firstName">First name</Label>
+                    <Input
+                      id="firstName"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className="h-11 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="lastName">Last name</Label>
+                    <Input
+                      id="lastName"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className="h-11 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="adminEmail">Email address</Label>
+                  <Input
+                    id="adminEmail"
+                    type="email"
+                    value={email}
+                    disabled
+                    className="h-11 rounded-xl bg-zinc-50"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="adminPhone">Phone number</Label>
+                  <Input
+                    id="adminPhone"
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Role</Label>
+                  <Input
+                    readOnly
+                    value={
+                      getRoleLabel(
+                        normalizeAdminRbacRole(String(meQuery.data?.role ?? '')) ?? 'admin',
+                      )
+                    }
+                    className="h-11 rounded-xl bg-zinc-50"
+                  />
+                </div>
+                <Button
+                  className="primary_bg rounded-xl text-white hover:bg-red-600"
+                  type="submit"
+                  disabled={isUpdating}
+                >
+                  {isUpdating ? 'Saving...' : 'Update profile'}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border-zinc-200/80 bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-lg text-zinc-900">Change password</CardTitle>
+            <CardDescription className="text-zinc-600">Ensure your account uses a strong password.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="currentPassword">Current password</Label>
+                <Input
+                  id="currentPassword"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="h-11 rounded-xl"
+                />
               </div>
               <div className="space-y-2">
-                <Label>Email</Label>
-                <Input readOnly value={meQuery.data.email ?? ''} className="h-11 rounded-xl bg-zinc-50" />
+                <Label htmlFor="newPassword">New password</Label>
+                <Input
+                  id="newPassword"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password"
+                  className="h-11 rounded-xl"
+                />
               </div>
               <div className="space-y-2">
-                <Label>Phone</Label>
-                <Input readOnly value={meQuery.data.phone ?? ''} className="h-11 rounded-xl bg-zinc-50" />
+                <Label htmlFor="confirmPassword">Confirm new password</Label>
+                <Input
+                  id="confirmPassword"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  className="h-11 rounded-xl"
+                />
               </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label>Role</Label>
-                <Input readOnly value={String(meQuery.data.role ?? '')} className="h-11 rounded-xl bg-zinc-50" />
-              </div>
-            </>
-          ) : null}
-          <div className="sm:col-span-2">
-            <Button className="primary_bg rounded-xl text-white hover:bg-red-600" type="button" disabled>
-              Update profile
-            </Button>
-            <p className="mt-2 text-xs text-zinc-500">Profile updates require a dedicated API when available.</p>
-          </div>
-        </CardContent>
-      </Card>
+              <Button
+                className="primary_bg rounded-xl text-white hover:bg-red-600"
+                type="submit"
+                disabled={isChangingPassword}
+              >
+                {isChangingPassword ? 'Updating...' : 'Change password'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
@@ -165,7 +327,7 @@ export function AdminNotificationsView() {
             const body = String(n.body ?? n.message ?? '')
             const time =
               n.createdAt && !Number.isNaN(Date.parse(n.createdAt))
-                ? new Date(n.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+                ? formatLagosTime(n.createdAt)
                 : ''
             const key = String(n.id ?? title + idx)
             return (

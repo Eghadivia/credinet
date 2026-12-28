@@ -13,7 +13,7 @@ import {
 
 export default function MainPage() {
   return (
-    <main className="min-h-screen bg-[#fbfbfb] text-[#171717]">
+    <main className="u-page">
       <HomeHeader />
       <HeroSection />
       <ServicesSection />

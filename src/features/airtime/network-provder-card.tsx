@@ -1,5 +1,7 @@
 import { NetworkProvider } from "@/types/airtime";
 import Image from "next/image";
+import { ArrowUpRight } from "lucide-react";
+import { CN } from "@/features/dashboard-nav/dashboard-nav";
 
 interface NetworkProviderCardProps {
   provider: NetworkProvider;
@@ -14,36 +16,41 @@ export default function NetworkProviderCard({
 }: NetworkProviderCardProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`group relative flex min-h-[180px] flex-col items-center justify-center overflow-hidden rounded-3xl border p-6 transition-all cursor-pointer ${
+      className={[
+        "group flex w-full items-center gap-4 rounded-[20px] border bg-white px-5 py-5 text-left shadow-[0_8px_24px_rgba(17,17,17,0.05)] transition hover:-translate-y-0.5 hover:border-[#F85E5E] hover:shadow-[0_14px_32px_rgba(17,17,17,0.08)]",
         isSelected
-          ? "border-[#f45ca0] bg-[#fff5fa] shadow-[0_20px_50px_rgba(244,92,160,0.12)]"
-          : "border-[#f0eeee] bg-white shadow-[0_18px_50px_rgba(23,23,23,0.04)] hover:-translate-y-1 hover:border-[#f45ca0] hover:shadow-[0_24px_70px_rgba(168,85,247,0.10)]"
-      }`}
+          ? "border-[#F85E5E] shadow-[0_12px_28px_rgba(248,94,94,0.12)]"
+          : "border-[#ECEEF3]",
+      ].join(" ")}
     >
-      <div
-        aria-hidden
-        className={`absolute inset-x-0 top-0 h-1 transition ${
-          isSelected
-            ? "bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7]"
-            : "bg-transparent group-hover:bg-gradient-to-r group-hover:from-[#ff6b68] group-hover:via-[#f45ca0] group-hover:to-[#a855f7]"
-        }`}
-      />
-      <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-3xl bg-[#f7f7f8] transition group-hover:scale-105">
+      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F0F0F4] bg-[#FAFAFA]">
         <Image
           src={provider.logo}
           alt={provider.name}
-          width={40}
-          height={40}
-          className="w-auto h-auto object-contain"
+          width={36}
+          height={36}
+          className="h-9 w-9 object-contain"
         />
       </div>
-      <p className="font-black text-base text-[#171717] text-center mb-2">
-        {provider.name}
-      </p>
-      <p className="text-[11px] font-black tracking-[0.16em] text-[#9b95a3] text-center uppercase">
-        {provider.status}
-      </p>
+
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[16px] font-bold tracking-[-0.01em] text-[#111111]">
+          {provider.name}
+        </h3>
+        <p className="mt-0.5 text-[12px] font-medium leading-5 text-[#6B7280]">
+          {provider.status}
+        </p>
+      </div>
+
+      <span
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-[0_8px_18px_rgba(248,94,94,0.35)] transition group-hover:scale-105"
+        style={{ background: CN.coral }}
+        aria-hidden
+      >
+        <ArrowUpRight className="h-4 w-4" strokeWidth={2.25} />
+      </span>
     </button>
   );
 }

@@ -1,5 +1,7 @@
 
 import { AuthService } from "@/services/auth.api";
+import { clearClientAuthSession } from "@/lib/auth/clear-client-session";
+import { getBrowserAuthToken } from "@/lib/auth/get-browser-auth-token";
 import { RegisterFormData, SignInFormData, UserProfile } from "@/types/auth.type";
 import {
   useMutation,
@@ -11,7 +13,16 @@ import Cookies from "js-cookie";
 // LOGIN
 export const useSignIn = () => {
   return useMutation<
-    { message: string; accessToken?: string; role?: string },
+    {
+      message: string;
+      accessToken?: string;
+      refreshToken?: string;
+      role?: string;
+      accessTokenCreatedAt?: string;
+      accessTokenExpiresAt?: string;
+      refreshTokenCreatedAt?: string;
+      refreshTokenExpiresAt?: string;
+    },
     any,
     SignInFormData
   >({
@@ -28,7 +39,7 @@ export const useRegister = () =>
 // VERIFY OTP
 export const useVerifyOtp = () =>
   useMutation<
-    { message: string },
+    { message: string; accessToken?: string; role?: string },
     any,
     { email: string; code: string }
   >({
@@ -81,8 +92,25 @@ export const useCurrentUser = () =>
   useQuery<UserProfile>({
     queryKey: ["me"],
     queryFn: AuthService.getCurrentUser,
+    enabled: typeof window !== "undefined" ? Boolean(getBrowserAuthToken()) : false,
     retry: false, 
   });
+
+// DELETE OWN ACCOUNT
+export const useDeleteAccount = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<{ message: string }, any, { password: string }>({
+    mutationFn: ({ password }) => AuthService.deleteAccount(password),
+    onSuccess: () => {
+      queryClient.clear();
+      if (typeof window !== "undefined") {
+        clearClientAuthSession();
+        window.location.replace("/login?force=1&deleted=1");
+      }
+    },
+  });
+};
 
 // ✅ LOGOUT
 export const useLogout = () => {
@@ -92,17 +120,26 @@ export const useLogout = () => {
     mutationFn: AuthService.logout,
     onSettled: () => {     
       queryClient.removeQueries({ queryKey: ["me"] });
+      queryClient.clear();
 
       if (typeof window !== "undefined") {
-        localStorage.removeItem("token");
-        Cookies.remove("accessToken", { path: "/" });
-        Cookies.remove("token", { path: "/" });
-
-        window.location.replace("/login");
+        clearClientAuthSession();
+        window.location.replace("/login?force=1");
       }
     },
   });
 };
+
+// RESEND REGISTRATION OTP
+export const useResendOtp = () =>
+  useMutation<
+    { message: string },
+    any,
+    { email: string }
+  >({
+    mutationFn: ({ email }) =>
+      AuthService.resendOtp(email),
+  });
 
 // RESEND RESET OTP
 export const useResendResetOtp = () =>

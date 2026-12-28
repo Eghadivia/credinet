@@ -10,10 +10,10 @@ import {
 } from '@/components/ui/sheet';
 
 const navLinks = [
-  { href: '#services', label: 'Services' },
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#security', label: 'Security' },
-  { href: '#faq', label: 'FAQ' },
+  { href: '/#services', label: 'Services' },
+  { href: '/#how-it-works', label: 'How it works' },
+  { href: '/#security', label: 'Security' },
+  { href: '/#faq', label: 'FAQ' },
 ];
 
 export default function Home2Header() {
@@ -28,27 +28,27 @@ export default function Home2Header() {
           />
         </Link>
 
-        <nav className="hidden items-center gap-10 text-[19px] font-medium text-white lg:flex">
+        <nav className="hidden items-center gap-5 text-[15px] font-medium text-white md:flex lg:gap-9 lg:text-[18px] xl:gap-10 xl:text-[19px]">
           {navLinks.map((link) => (
-            <a key={link.href} href={link.href} className="transition hover:text-[#ffd7f2]">
+            <Link key={link.href} href={link.href} className="whitespace-nowrap transition hover:text-[#ffd7f2]">
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-4 lg:flex">
-          <Link href="/login" className="text-[15px] font-medium text-white underline-offset-4 hover:underline">
+        <div className="hidden items-center gap-3 md:flex lg:gap-4">
+          <Link href="/login" className="whitespace-nowrap text-sm font-medium text-white underline-offset-4 hover:underline lg:text-[15px]">
             Sign in
           </Link>
           <Link
             href="/signup"
-            className="inline-flex h-13 items-center justify-center rounded-full bg-gradient-to-r from-[#ff4b4b] via-[#ee4cae] to-[#7c3aed] px-8 text-[15px] font-extrabold tracking-[-0.01em] text-white shadow-[0_12px_32px_rgba(164,55,255,0.22)]"
+            className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff4b4b] via-[#ee4cae] to-[#7c3aed] px-5 text-sm font-extrabold tracking-[-0.01em] text-white shadow-[0_12px_32px_rgba(164,55,255,0.22)] lg:h-12 lg:px-7 lg:text-[15px] xl:h-13 xl:px-8"
           >
             Create Account
           </Link>
         </div>
 
-        <div className="flex items-center gap-3 lg:hidden">
+        <div className="flex items-center gap-3 md:hidden">
           <Link href="/login" className="text-sm font-medium text-white">
             Sign in
           </Link>
@@ -81,12 +81,12 @@ export default function Home2Header() {
                 <nav className="mt-8 flex flex-col gap-3">
                   {navLinks.map((link) => (
                     <SheetClose asChild key={link.href}>
-                      <a
+                      <Link
                         href={link.href}
                         className="rounded-2xl border border-white/10 px-4 py-4 text-base font-semibold text-white"
                       >
                         {link.label}
-                      </a>
+                      </Link>
                     </SheetClose>
                   ))}
                 </nav>

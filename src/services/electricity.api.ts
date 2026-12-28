@@ -1,5 +1,7 @@
 import axiosInstance from "@/lib/api/axios-instance";
 import axios from "axios";
+import { withPaymentCallback } from "@/lib/payments/payment-return";
+import { cacheElectricityPurchaseReceipt } from "@/lib/payments/electricity-token";
 
 export type ElectricityBillerDto = {
   name: string;
@@ -14,15 +16,25 @@ type ElectricityBillersResponse = {
   data: ElectricityBillerDto[];
 };
 
-/**
- * GET /electricity/billers — uses NEXT_PUBLIC_API_URL as base (e.g. http://localhost:3130).
- */
-export async function fetchElectricityBillers(): Promise<ElectricityBillerDto[]> {
-  try {
-    const { data } =
-      await axiosInstance.get<ElectricityBillersResponse>("/electricity/billers");
+/** VTUGate uses "200"; TopupBox uses "2000". */
+function isSuccessStatus(status: string | number | undefined): boolean {
+  return status === "200" || status === "2000" || status === 200;
+}
 
-    if (data.status !== "2000" || !Array.isArray(data.data)) {
+/**
+ * GET /electricity/billers?search= — uses NEXT_PUBLIC_API_URL as base.
+ */
+export async function fetchElectricityBillers(
+  search?: string,
+): Promise<ElectricityBillerDto[]> {
+  try {
+    const q = search?.trim();
+    const { data } = await axiosInstance.get<ElectricityBillersResponse>(
+      "/electricity/billers",
+      { params: q ? { search: q } : undefined },
+    );
+
+    if (!isSuccessStatus(data.status) || !Array.isArray(data.data)) {
       throw new Error(data.description || "Failed to load electricity providers");
     }
 
@@ -74,6 +86,7 @@ export type ValidateMeterAccountDto = {
   customerNumber: string | null;
   csutomerType: string | null;
   currentBouquet: string | null;
+  serviceAddress?: string | null;
 };
 
 type ValidateMeterResponse = {
@@ -90,7 +103,7 @@ export async function validateElectricityMeter(
 ): Promise<ValidateMeterAccountDto> {
   const { data } = await axiosInstance.post<ValidateMeterResponse>("/electricity/validate", payload);
 
-  if (data.status !== "2000" || !Array.isArray(data.data) || data.data.length === 0) {
+  if (!isSuccessStatus(data.status) || !Array.isArray(data.data) || data.data.length === 0) {
     throw new Error(data.description || "Meter validation failed");
   }
 
@@ -105,8 +118,10 @@ export type InitiateElectricityPaymentPayload = {
 
 export type InitiateElectricityPaymentResponse = {
   message: string;
-  authorization_url: string;
   reference: string;
+  status?: string | boolean;
+  authorization_url?: string;
+  data?: Record<string, unknown>;
 };
 
 /**
@@ -115,11 +130,32 @@ export type InitiateElectricityPaymentResponse = {
 export async function initiateElectricityPayment(
   payload: InitiateElectricityPaymentPayload,
 ): Promise<InitiateElectricityPaymentResponse> {
-  const { data } = await axiosInstance.post<InitiateElectricityPaymentResponse>("/electricity", payload);
+  const { data } = await axiosInstance.post<InitiateElectricityPaymentResponse>(
+    "/electricity",
+    withPaymentCallback(payload),
+  );
 
-  if (!data?.authorization_url) {
-    throw new Error(data?.message || "Payment initialization failed");
+  const nested = data?.data;
+  const resolvedReference =
+    data?.reference ||
+    (typeof nested?.reference === "string" ? nested.reference : "") ||
+    (typeof nested?.external_reference === "string"
+      ? nested.external_reference
+      : "") ||
+    (nested?.transaction_id != null ? String(nested.transaction_id) : "");
+
+  if (!resolvedReference) {
+    throw new Error(data?.message || "Purchase failed");
   }
 
-  return data;
+  cacheElectricityPurchaseReceipt(resolvedReference, {
+    ...data,
+    meterNumber: payload.meterNumber,
+    provider: payload.serviceType,
+  });
+
+  return {
+    ...data,
+    reference: resolvedReference,
+  };
 }

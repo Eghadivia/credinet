@@ -1,15 +1,4 @@
-"use client";
-import dynamic from "next/dynamic";
-
-const SignupForm = dynamic(
-  () => import("@/features/auth/signup/signup").then((mod) => mod.SignupForm),
-  {
-    ssr: false,
-    loading: () => (
-      <p className="text-lg text-center">Loading signup form...</p>
-    ),
-  },
-);
+import { SignupForm } from "@/features/auth/signup/signup";
 
 export default function Page() {
   return (

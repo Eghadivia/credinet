@@ -1,5 +1,5 @@
-import PaymentSuccess from '@/features/payment-success/payment-success';
-import { Suspense } from 'react';
+import PaymentSuccess from "@/features/payment-success/payment-success";
+import { Suspense } from "react";
 
 export default function Page() {
   return (

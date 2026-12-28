@@ -1,14 +1,4 @@
-"use client";
-
-import dynamic from "next/dynamic";
-
-const VerifyOtpForm = dynamic(
-  () => import("@/features/auth/verify-otp/verify-otp").then((mod) => mod.default),
-  {
-    ssr: false, // IMPORTANT FIX
-    loading: () => <p className="text-lg text-center"></p>,
-  },
-);
+import VerifyOtpForm from "@/features/auth/verify-otp/verify-otp";
 
 export default function Page() {
   return (

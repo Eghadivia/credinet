@@ -1,15 +1,32 @@
+import Link from 'next/link';
+
 const footerGroups = [
   {
     title: 'Product',
-    links: ['Airtime', 'Data', 'Bills', 'Cable TV'],
+    links: [
+      { label: 'Airtime', href: '/signup' },
+      { label: 'Data', href: '/signup' },
+      { label: 'Bills', href: '/signup' },
+      { label: 'Cable TV', href: '/signup' },
+    ],
   },
   {
     title: 'Company',
-    links: ['About', 'Contact', 'Support', 'Careers'],
+    links: [
+      { label: 'About', href: '/#how-it-works' },
+      { label: 'Contact', href: '/#faq' },
+      { label: 'Support', href: '/faq' },
+      { label: 'Careers', href: '/#how-it-works' },
+    ],
   },
   {
     title: 'Legal',
-    links: ['Terms', 'Privacy', 'Refunds', 'Security'],
+    links: [
+      { label: 'Terms', href: '/terms' },
+      { label: 'Privacy', href: '/privacy' },
+      { label: 'Refunds', href: '/terms' },
+      { label: 'Security', href: '/security' },
+    ],
   },
 ];
 
@@ -18,11 +35,13 @@ export default function Home2Footer() {
     <footer className="bg-[#0B014B] px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-18">
       <div className="mx-auto grid max-w-[1120px] gap-12 lg:grid-cols-[1.2fr_2fr] lg:gap-16">
         <div className="max-w-[320px]">
-          <img
-            src="/assets/images/newlogo.png"
-            alt="CrediNet"
-            className="h-12 w-auto"
-          />
+          <Link href="/">
+            <img
+              src="/assets/images/newlogo.png"
+              alt="CrediNet"
+              className="h-12 w-auto cursor-pointer"
+            />
+          </Link>
           <p className="mt-8 text-[1.05rem] leading-8 text-white">
             A smarter way to recharge, pay bills and stay connected.
           </p>
@@ -35,11 +54,11 @@ export default function Home2Footer() {
                 {group.title}
               </h3>
               <ul className="mt-6 space-y-5 text-[1.05rem] text-white">
-                {group.links.map((link) => (
-                  <li key={link}>
-                    <a href="#" className="transition hover:text-[#ffd7f2]">
-                      {link}
-                    </a>
+                {group.links.map((item) => (
+                  <li key={item.label}>
+                    <Link href={item.href} className="transition hover:text-[#ffd7f2]">
+                      {item.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

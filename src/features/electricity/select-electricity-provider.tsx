@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
-import { Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +9,8 @@ import {
   type ElectricityBillerDto,
 } from "@/services/electricity.api";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CN } from "@/features/dashboard-nav/dashboard-nav";
+import PaymentStepBanner from "@/features/payments/payment-step-banner";
 
 export type ElectricityProvider = {
   id: string;
@@ -23,42 +24,25 @@ export type ElectricityProvider = {
 
 function ProviderCardSkeleton() {
   return (
-    <div className="w-full rounded-3xl bg-white px-6 py-6 border border-[#f0eeee] shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-      <div className="flex items-center justify-center">
-        <Skeleton className="h-16 w-16 rounded-2xl" />
+    <div className="flex w-full items-center gap-4 rounded-[20px] border border-[#ECEEF3] bg-white px-5 py-5">
+      <Skeleton className="h-14 w-14 rounded-full" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="mb-2 h-4 w-28" />
+        <Skeleton className="h-3 w-40" />
       </div>
-
-      <div className="mt-4 text-center">
-        <Skeleton className="h-4 w-16 mx-auto mb-2" />
-        <Skeleton className="h-3 w-24 mx-auto" />
-      </div>
+      <Skeleton className="h-10 w-10 rounded-full" />
     </div>
   );
 }
 
-/** Populated after GET /electricity/billers; used by getElectricityProviderById on later steps. */
+/** Full catalog cache for getElectricityProviderById on later wizard steps. */
 let electricityProvidersCache: ElectricityProvider[] = [];
 
 export function setElectricityProvidersCache(providers: ElectricityProvider[]) {
   electricityProvidersCache = providers;
 }
 
-const LOGO_BY_SERVICE_PREFIX: Record<string, string> = {
-  eko: "/providers/ekedc.png",
-  ikeja: "/providers/ikedc.png",
-  abuja: "/providers/aedc.png",
-  portharcourt: "/providers/phed.png",
-  kedco: "/providers/kedco.png",
-  enugu: "/providers/eedc.png",
-  benin: "/providers/bedc.png",
-  ibadan: "/providers/ibedc.png",
-};
 
-function logoSrcForServiceType(serviceType: string): string | undefined {
-  const prefix = serviceType.split("_")[0]?.toLowerCase();
-  if (!prefix) return undefined;
-  return LOGO_BY_SERVICE_PREFIX[prefix];
-}
 
 function mapBillerToProvider(b: ElectricityBillerDto): ElectricityProvider {
   const firstWord = b.name.trim().split(/\s+/)[0] ?? "";
@@ -72,7 +56,7 @@ function mapBillerToProvider(b: ElectricityBillerDto): ElectricityProvider {
     id: String(b.billerId),
     shortName,
     name: b.name.replace(/\b\w/g, (c) => c.toUpperCase()),
-    logoSrc: logoSrcForServiceType(b.serviceType),
+    logoSrc: undefined,
     billerId: b.billerId,
     productId: b.productId,
     serviceType: b.serviceType,
@@ -86,10 +70,11 @@ export function getElectricityProviderById(id?: string) {
 
 function LogoFallback({ label }: { label: string }) {
   return (
-    <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#132033] via-[#1b2b42] to-[#273b57] grid place-items-center shadow-sm">
-      <span className="text-xs font-extrabold tracking-wide text-white">
-        {label}
-      </span>
+    <div
+      className="flex h-full w-full items-center justify-center rounded-full text-[11px] font-bold text-white uppercase tracking-tight px-1 text-center select-none"
+      style={{ background: CN.gradient }}
+    >
+      {label}
     </div>
   );
 }
@@ -103,56 +88,38 @@ export function ProviderCard({
   isSelected?: boolean;
   onClick?: () => void;
 }) {
-  const [logoFailed, setLogoFailed] = useState(false);
-  const showLogo = Boolean(provider.logoSrc) && !logoFailed;
-
   return (
     <button
       type="button"
       onClick={onClick}
       className={[
-        "group relative overflow-hidden w-full rounded-3xl bg-white px-6 py-6 text-left border border-[#f0eeee] shadow-[0_18px_50px_rgba(23,23,23,0.04)] transition",
-        "hover:-translate-y-1 hover:shadow-[0_24px_70px_rgba(168,85,247,0.10)] hover:border-[#f45ca0]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#F84B44]",
+        "group flex w-full items-center gap-4 rounded-[20px] border bg-white px-5 py-5 text-left shadow-[0_8px_24px_rgba(17,17,17,0.05)] transition hover:-translate-y-0.5 hover:border-[#F85E5E] hover:shadow-[0_14px_32px_rgba(17,17,17,0.08)]",
         isSelected
-          ? "border-[#f45ca0] bg-[#fff5fa] shadow-[0_20px_60px_rgba(244,92,160,0.13)]"
-          : "",
+          ? "border-[#F85E5E] shadow-[0_12px_28px_rgba(248,94,94,0.12)]"
+          : "border-[#ECEEF3]",
       ].join(" ")}
       aria-pressed={isSelected}
     >
-      <div
-        aria-hidden
-        className={`absolute inset-x-0 top-0 h-1 ${
-          isSelected
-            ? "bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7]"
-            : "bg-transparent group-hover:bg-gradient-to-r group-hover:from-[#ff6b68] group-hover:via-[#f45ca0] group-hover:to-[#a855f7]"
-        }`}
-      />
-      <div className="flex items-center justify-center">
-        <div className="h-16 w-16 rounded-3xl bg-[#f7f7f8] grid place-items-center ring-1 ring-[#f0eeee] transition group-hover:scale-105">
-          {showLogo ? (
-            <Image
-              src={provider.logoSrc!}
-              alt=""
-              width={48}
-              height={48}
-              className="h-12 w-12 rounded-xl object-cover"
-              onError={() => setLogoFailed(true)}
-            />
-          ) : (
-            <LogoFallback label={provider.shortName.slice(0, 3)} />
-          )}
-        </div>
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full">
+        <LogoFallback label={provider.shortName.slice(0, 5)} />
       </div>
 
-      <div className="mt-4 text-center">
-        <div className="text-base font-black tracking-wide text-[#171717]">
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[16px] font-bold tracking-[-0.01em] text-[#111111]">
           {provider.shortName}
-        </div>
-        <div className="mt-1 text-xs text-[#77777c] leading-snug">
+        </h3>
+        <p className="mt-0.5 truncate text-[13px] leading-5 text-[#6B7280]">
           {provider.name}
-        </div>
+        </p>
       </div>
+
+      <span
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-[0_8px_18px_rgba(248,94,94,0.35)] transition group-hover:scale-105"
+        style={{ background: CN.coral }}
+        aria-hidden
+      >
+        <ArrowUpRight className="h-4 w-4" strokeWidth={2.25} />
+      </span>
     </button>
   );
 }
@@ -165,6 +132,7 @@ export default function SelectElectricityProvider({
   onSelect?: (provider: ElectricityProvider) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [providers, setProviders] = useState<ElectricityProvider[]>(() => [
     ...electricityProvidersCache,
   ]);
@@ -173,100 +141,141 @@ export default function SelectElectricityProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  const loadBillers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const billers = await fetchElectricityBillers();
-      const mapped = billers.map(mapBillerToProvider);
-      setProviders(mapped);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(query.trim()), 400);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  const applyBillers = useCallback((mapped: ElectricityProvider[], search?: string) => {
+    setProviders(mapped);
+    // Keep full catalog in cache for later wizard steps (lookup by id).
+    if (!search?.trim()) {
       setElectricityProvidersCache(mapped);
-    } catch (e) {
-      const message =
-        e instanceof Error ? e.message : "Failed to load providers";
-      setError(message);
-      setProviders([]);
-    } finally {
-      setLoading(false);
+    } else {
+      // Merge searched hits so a selected provider remains resolvable.
+      const byId = new Map(
+        electricityProvidersCache.map((p) => [p.id, p] as const),
+      );
+      for (const p of mapped) byId.set(p.id, p);
+      setElectricityProvidersCache([...byId.values()]);
     }
   }, []);
 
+  const loadBillers = useCallback(
+    async (search?: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const billers = await fetchElectricityBillers(search);
+        applyBillers(
+          billers.map(mapBillerToProvider),
+          search,
+        );
+      } catch (e) {
+        const message =
+          e instanceof Error ? e.message : "Failed to load providers";
+        setError(message);
+        setProviders([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyBillers],
+  );
+
   useEffect(() => {
-    if (electricityProvidersCache.length > 0) {
+    // Serve cached full list instantly on first paint when not searching.
+    if (!debouncedSearch && electricityProvidersCache.length > 0) {
       setProviders([...electricityProvidersCache]);
       setLoading(false);
       return;
     }
-    void loadBillers();
-  }, [loadBillers]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return providers;
-    return providers.filter((p) => {
-      return (
-        p.shortName.toLowerCase().includes(q) ||
-        p.name.toLowerCase().includes(q) ||
-        p.id.toLowerCase().includes(q) ||
-        p.serviceType.toLowerCase().includes(q)
-      );
-    });
-  }, [query, providers]);
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    void (async () => {
+      try {
+        const billers = await fetchElectricityBillers(
+          debouncedSearch || undefined,
+        );
+        if (cancelled) return;
+        applyBillers(
+          billers.map(mapBillerToProvider),
+          debouncedSearch || undefined,
+        );
+      } catch (e) {
+        if (cancelled) return;
+        const message =
+          e instanceof Error ? e.message : "Failed to load providers";
+        setError(message);
+        setProviders([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedSearch, applyBillers]);
 
   return (
     <div className="w-full">
-      <div className="max-w-3xl rounded-[32px] border border-[#f0eeee] bg-white p-8 shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-        <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
-          Electricity Bills
-        </p>
-        <h1 className="text-3xl font-black tracking-[-0.05em] text-[#171717] sm:text-5xl">
-          Select Electricity Provider
-        </h1>
-        <p className="mt-3 text-base leading-7 text-[#77777c]">
-          Pick your electricity provider for a smooth and secure payment
-          experience
-        </p>
-      </div>
+      <PaymentStepBanner
+        eyebrow="Electricity Bills"
+        title="Select Electricity Provider"
+        subtitle="Pick your electricity provider for a smooth and secure payment experience."
+      />
 
-      <div className="mt-6 w-full max-w-xl">
+      <div className="mb-5 w-full">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9b95a3]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search for your provider"
-            disabled={loading || Boolean(error)}
-            className="h-12 rounded-full pl-11 bg-white border border-[#f0eeee] shadow-sm focus-visible:ring-0 focus-visible:border-[#f45ca0]"
+            className="h-11 rounded-[12px] border border-[#E5E7EB] bg-white pl-10 text-[13px] shadow-none focus-visible:border-[#A144F7] focus-visible:ring-0"
           />
         </div>
       </div>
 
       {loading && (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6">
-          {Array.from({ length: 10 }).map((_, i) => (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {Array.from({ length: 8 }).map((_, i) => (
             <ProviderCardSkeleton key={i} />
           ))}
         </div>
       )}
 
       {error && !loading && (
-        <div className="mt-14 flex w-full flex-col items-center justify-center text-center">
-          <p className="max-w-md text-sm sm:text-base font-medium text-slate-700">
+        <div className="flex w-full flex-col items-center justify-center rounded-[20px] border border-[#ECEEF3] bg-white px-6 py-14 text-center shadow-[0_8px_24px_rgba(17,17,17,0.05)]">
+          <p className="max-w-md text-[14px] font-medium text-[#6B7280]">
             {error}
           </p>
           <Button
             type="button"
-            onClick={loadBillers}
-            className="mt-5 h-11 rounded-full px-8 font-black bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 text-white shadow-sm"
+            onClick={() => void loadBillers(debouncedSearch || undefined)}
+            className="mt-5 h-11 rounded-full px-8 text-[13px] font-semibold text-white hover:opacity-95"
+            style={{ background: CN.gradient }}
           >
             Try again
           </Button>
         </div>
       )}
 
-      {!loading && !error && (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 max-w-full">
-          {filtered.map((p) => (
+      {!loading && !error && providers.length === 0 && (
+        <div className="rounded-[20px] border border-[#ECEEF3] bg-white px-6 py-14 text-center text-[14px] text-[#6B7280] shadow-[0_8px_24px_rgba(17,17,17,0.05)]">
+          {debouncedSearch
+            ? "No providers match your search."
+            : "No electricity providers found."}
+        </div>
+      )}
+
+      {!loading && !error && providers.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {providers.map((p) => (
             <ProviderCard
               key={p.id}
               provider={p}

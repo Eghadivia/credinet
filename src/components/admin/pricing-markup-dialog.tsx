@@ -37,9 +37,11 @@ export function PricingMarkupDialog({ open, onOpenChange, row, isSaving, onSave 
     e.preventDefault()
     if (!row) return
     if (Number.isNaN(markupNum) || markupNum < 0) return
+
     onSave({
       serviceType: row.serviceType as ApiServiceType,
       markupPercent: markupNum,
+      provider: (row.provider || row.providerName).trim().toLowerCase(),
     })
   }
 
@@ -51,8 +53,8 @@ export function PricingMarkupDialog({ open, onOpenChange, row, isSaving, onSave 
             <DialogTitle>Update markup</DialogTitle>
             <DialogDescription>
               {row
-                ? `Applies to all ${row.serviceName} providers.`
-                : 'Set the platform markup percentage for this service type.'}
+                ? `Update markup for ${row.providerName} (${row.serviceName}) only. Other providers stay unchanged.`
+                : 'Set the platform markup percentage for this provider.'}
             </DialogDescription>
           </DialogHeader>
 

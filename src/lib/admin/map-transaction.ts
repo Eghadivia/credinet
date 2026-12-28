@@ -1,3 +1,4 @@
+import { formatLagosDateTime } from '@/lib/time/lagos'
 import type { AdminTransactionRow, TxStatus } from '@/types/admin'
 import type { ApiAdminTransaction, ApiPaymentStatus, ApiServiceType, ApiTxStatus } from '@/types/admin-api'
 
@@ -7,6 +8,7 @@ const SERVICE_LABELS: Record<string, string> = {
   DATA_BUNDLE: 'Data Bundle',
   ELECTRICITY: 'Electricity',
   CABLE: 'Cable TV',
+  EDUCATION: 'Education',
 }
 
 const PENDING_TX_STATUSES = new Set(['INITIATED', 'PENDING_PAYMENT', 'PENDING', 'PROCESSING', 'RETRY'])
@@ -24,11 +26,12 @@ export function mapApiTxStatusToUi(
     .toUpperCase()
 
   if (tx === 'FAILED') return 'Failed'
+  if (tx === 'EXPIRED') return 'Expired'
+  if (tx === 'CANCELLED' || tx === 'CANCELED') return 'Cancelled'
   if (tx === 'REFUNDED' || tx === 'REFUND_PENDING') return 'Refunded'
 
-  // Successful = payment received (`PaymentStatus.PAID`) and/or VTU `TxStatus.SUCCESS`
-  if (pay === 'PAID') return 'Successful'
-  if (tx === 'SUCCESS' && pay !== 'PENDING') return 'Successful'
+  // Successful = payment received (`PaymentStatus.PAID`) and/or VTU `TxStatus.SUCCESS` / `SUCCESSFUL`
+  if (pay === 'PAID' || tx === 'SUCCESS' || tx === 'SUCCESSFUL' || pay === 'SUCCESS' || pay === 'SUCCESSFUL') return 'Successful'
 
   if (pay === 'PENDING' || PENDING_TX_STATUSES.has(tx)) return 'Pending'
 
@@ -39,7 +42,10 @@ export function isSuccessfulPayment(t: Pick<ApiAdminTransaction, 'status' | 'pay
   const pay = String(t.paymentStatus ?? '')
     .trim()
     .toUpperCase()
-  return pay === 'PAID'
+  const tx = String(t.status ?? '')
+    .trim()
+    .toUpperCase()
+  return pay === 'PAID' || tx === 'SUCCESS' || tx === 'SUCCESSFUL' || pay === 'SUCCESS'
 }
 
 export type AdminTransactionApiFilters = {
@@ -53,9 +59,9 @@ export function txUiFilterToApiQuery(ui: TxStatus | 'all'): AdminTransactionApiF
 
   switch (ui) {
     case 'Successful':
-      return { paymentStatus: 'PAID' }
+      return { paymentStatus: 'PAID', status: 'SUCCESS' }
     case 'Pending':
-      return { paymentStatus: 'PENDING' }
+      return { paymentStatus: 'PENDING', status: 'PENDING' }
     case 'Failed':
       return { status: 'FAILED' }
     case 'Refunded':
@@ -81,6 +87,61 @@ export function mapApiServiceTypeToLabel(t: ApiServiceType | string | undefined)
   return SERVICE_LABELS[k] ?? String(t).replace(/_/g, ' ')
 }
 
+const PROVIDER_LABELS: Record<string, string> = {
+  mtn: 'MTN',
+  glo: 'Glo',
+  airtel: 'Airtel',
+  '9mobile': '9mobile',
+  etisalat: '9mobile',
+  dstv: 'DStv',
+  gotv: 'GOtv',
+  startimes: 'StarTimes',
+  showmax: 'Showmax',
+  waec: 'WAEC',
+  waec_registration: 'WAEC Registration PIN',
+  'waec-registration': 'WAEC Registration PIN',
+  neco: 'NECO',
+  nabteb: 'NABTEB',
+  jamb: 'JAMB',
+  'ikeja-electric': 'Ikeja Electric (IKEDC)',
+  ikedc: 'Ikeja Electric (IKEDC)',
+  'eko-electric': 'Eko Electric (EKEDC)',
+  ekedc: 'Eko Electric (EKEDC)',
+  'abuja-electric': 'Abuja Electric (AEDC)',
+  aedc: 'Abuja Electric (AEDC)',
+  'kano-electric': 'Kano Electric (KEDCO)',
+  kedco: 'Kano Electric (KEDCO)',
+  'portharcourt-electric': 'Port Harcourt Electric (PHED)',
+  phed: 'Port Harcourt Electric (PHED)',
+  'jos-electric': 'Jos Electric (JED)',
+  jed: 'Jos Electric (JED)',
+  'ibadan-electric': 'Ibadan Electric (IBEDC)',
+  ibedc: 'Ibadan Electric (IBEDC)',
+  'kaduna-electric': 'Kaduna Electric (KAEDCO)',
+  kaedco: 'Kaduna Electric (KAEDCO)',
+  'enugu-electric': 'Enugu Electric (EEDC)',
+  eedc: 'Enugu Electric (EEDC)',
+  'benin-electric': 'Benin Electric (BEDC)',
+  bedc: 'Benin Electric (BEDC)',
+  'aba-electric': 'Aba Power (APLE)',
+  'yola-electric': 'Yola Electric (YEDC)',
+  yedc: 'Yola Electric (YEDC)',
+}
+
+/** Human-readable provider name, e.g. `mtn` → `MTN`, `ikeja-electric` → `Ikeja Electric (IKEDC)`. */
+export function formatProviderLabel(provider: string | undefined | null): string {
+  const raw = String(provider ?? '').trim()
+  if (!raw || raw === '—') return '—'
+  const key = raw.toLowerCase()
+  if (PROVIDER_LABELS[key]) return PROVIDER_LABELS[key]
+  // Strip common suffixes like `mtn-data`, `airtel_airtime`
+  const base = key.replace(/[-_ ](data|airtime|vtu|sme|gifting|cg)$/i, '')
+  if (PROVIDER_LABELS[base]) return PROVIDER_LABELS[base]
+  return raw
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
 function looksLikeOpaqueId(s: string): boolean {
   const t = s.trim()
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(t)) return true
@@ -91,15 +152,8 @@ function looksLikeOpaqueId(s: string): boolean {
 
 function formatTxDate(iso: string | undefined): string {
   if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const formatted = formatLagosDateTime(iso)
+  return formatted === '—' ? iso : formatted
 }
 
 export function mapApiTransactionToRow(t: ApiAdminTransaction): AdminTransactionRow {
@@ -157,7 +211,7 @@ export function mapApiTransactionToRow(t: ApiAdminTransaction): AdminTransaction
     userEmail: u?.email,
     userPhone: u?.phone,
     serviceType: mapApiServiceTypeToLabel(serviceKey),
-    provider: String(provider),
+    provider: formatProviderLabel(String(provider)),
     recipientDetail,
     amount,
     status: mapApiTxStatusToUi(txStatusRaw, paymentStatusRaw),

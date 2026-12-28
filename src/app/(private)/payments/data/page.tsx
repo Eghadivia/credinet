@@ -11,6 +11,11 @@ import EnterPhoneStep from "@/features/airtime/enter-phone-steps";
 import ConfirmDataPayment from "@/features/data/confirm-data-payment";
 
 import { fetchDataTypes, initiateDataPayment } from "@/services/data.api";
+import {
+  continueAfterPurchaseInit,
+  isWalletFundingError,
+  redirectToFundWallet,
+} from "@/lib/payments/payment-return";
 import { DataTypeOption, SelectedDataPlan } from "@/types/data.type";
 
 type DataStep = "provider" | "bundle" | "phone" | "confirm";
@@ -108,10 +113,12 @@ export default function DataPaymentPage() {
         serviceId: selectedDataType?.serviceId,
       });
 
-      if (typeof window !== "undefined") {
-        window.location.assign(res.authorization_url);
-      }
+      continueAfterPurchaseInit(res);
     } catch (error) {
+      if (isWalletFundingError(error)) {
+        redirectToFundWallet();
+        return;
+      }
       console.error("Payment initiation failed:", error);
     } finally {
       setInitiatingPayment(false);
@@ -119,71 +126,75 @@ export default function DataPaymentPage() {
   };
 
   return (
-    <div className=" min-h-screen overflow-y-hidden bg-[#fbfbfb]">
-      <DashboardNav />
+    <div>
+      <DashboardNav title="Payment">
+        <div className="mx-auto w-full max-w-[1580px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+          <Link
+            href="/payments"
+            className="mb-5 inline-flex items-center gap-2 text-[14px] font-semibold text-[#55555d] transition hover:text-[#111111]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Link>
 
-      <div className="mx-auto max-w-7xl overflow-hidden px-4 sm:px-6 lg:px-8 py-6">
-        <Link
-          href="/payments"
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#f0eeee] bg-white px-4 py-2 text-sm font-black text-[#55555d] shadow-sm hover:border-[#f45ca0] hover:text-[#ee1c25]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </Link>
-
-        <div>
-          {currentStep === "provider" && (
-            <SelectNetworkStep
-              selectedProvider={selectedProvider}
-              selectedDataType={selectedDataType}
-              requiresDataTypeSelection={requiresDataTypeSelection}
-              dataTypes={dataTypes}
-              loadingDataTypes={loadingDataTypes}
-              dataTypesError={dataTypesError}
-              onSelectProvider={handleSelectProvider}
-              onSelectDataType={handleSelectDataType}
-            />
-          )}
-
-          {currentStep === "bundle" && selectedProvider && (
-            <SelectDataBundle
-              selectedProvider={selectedProvider}
-              serviceId={selectedDataType?.serviceId}
-              dataTypeLabel={selectedDataType?.label}
-              requiresServiceId={requiresDataTypeSelection}
-              onChangeProvider={handleBackToProvider}
-              onContinue={handleBundleContinue}
-            />
-          )}
-
-          {currentStep === "phone" && selectedProvider && selectedPlan && (
-            <EnterPhoneStep
-              selectedProvider={selectedProvider}
-              onChangeProvider={handleBackToProvider}
-              phoneNumber={phoneNumber}
-              onPhoneChange={setPhoneNumber}
-              recipientType={recipientType}
-              onRecipientTypeChange={setRecipientType}
-              onContinue={handlePhoneContinue}
-              isLoading={false}
-            />
-          )}
-
-          {currentStep === "confirm" &&
-            selectedProvider &&
-            selectedPlan &&
-            phoneNumber.trim() && (
-              <ConfirmDataPayment
+          <div className="w-full">
+            {currentStep === "provider" && (
+              <SelectNetworkStep
                 selectedProvider={selectedProvider}
-                phoneNumber={phoneNumber}
-                selectedPlan={selectedPlan}
-                onConfirm={handleProceedToPayment}
-                onEditDetails={handleEditDetails}
-                isLoading={initiatingPayment}
+                selectedDataType={selectedDataType}
+                requiresDataTypeSelection={requiresDataTypeSelection}
+                dataTypes={dataTypes}
+                loadingDataTypes={loadingDataTypes}
+                dataTypesError={dataTypesError}
+                onSelectProvider={handleSelectProvider}
+                onSelectDataType={handleSelectDataType}
               />
             )}
+
+            {currentStep === "bundle" && selectedProvider && (
+              <SelectDataBundle
+                selectedProvider={selectedProvider}
+                serviceId={selectedDataType?.serviceId}
+                dataTypeLabel={selectedDataType?.label}
+                requiresServiceId={requiresDataTypeSelection}
+                onChangeProvider={handleBackToProvider}
+                onContinue={handleBundleContinue}
+              />
+            )}
+
+            {currentStep === "phone" && selectedProvider && selectedPlan && (
+              <EnterPhoneStep
+                selectedProvider={selectedProvider}
+                onChangeProvider={handleBackToProvider}
+                phoneNumber={phoneNumber}
+                onPhoneChange={setPhoneNumber}
+                recipientType={recipientType}
+                onRecipientTypeChange={(type) => {
+                  if (type === "self" || type === "others") {
+                    setRecipientType(type);
+                  }
+                }}
+                onContinue={handlePhoneContinue}
+                isLoading={false}
+              />
+            )}
+
+            {currentStep === "confirm" &&
+              selectedProvider &&
+              selectedPlan &&
+              phoneNumber.trim() && (
+                <ConfirmDataPayment
+                  selectedProvider={selectedProvider}
+                  phoneNumber={phoneNumber}
+                  selectedPlan={selectedPlan}
+                  onConfirm={handleProceedToPayment}
+                  onEditDetails={handleEditDetails}
+                  isLoading={initiatingPayment}
+                />
+              )}
+          </div>
         </div>
-      </div>
+      </DashboardNav>
     </div>
   );
 }

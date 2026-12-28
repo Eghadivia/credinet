@@ -1,14 +1,4 @@
-"use client";
-
-import dynamic from "next/dynamic";
-
-const ResetPassword = dynamic(
-  () => import("@/features/auth/reset-password/reset-password").then((mod) => mod.default),
-  {
-    ssr: false, // IMPORTANT FIX
-    loading: () => <p className="text-lg text-center"></p>,
-  },
-);
+import ResetPassword from "@/features/auth/reset-password/reset-password";
 
 export default function Page() {
   return (

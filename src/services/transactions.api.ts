@@ -1,30 +1,50 @@
 import axiosInstance from "@/lib/api/axios-instance";
 
-function getFilenameFromContentDisposition(headerValue?: string, fallback = "receipt.pdf") {
-  if (!headerValue) return fallback;
+const PDF_DOWNLOADED_MESSAGE = "PDF file is downloaded";
 
-  // Examples:
-  // attachment; filename=receipt-ABC.pdf
-  // attachment; filename="receipt-ABC.pdf"
-  const match =
-    /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i.exec(headerValue);
-  const raw = decodeURIComponent((match?.[1] ?? match?.[2] ?? "").trim());
-  return raw || fallback;
+function pdfFromDownloadPayload(
+  data: any,
+  fallbackFilename: string,
+): { blob: Blob; filename: string; message: string } {
+  const payload = data?.data ?? data;
+  const file = payload?.file;
+  if (typeof file !== "string" || !file) {
+    throw new Error("PDF file is missing from the response.");
+  }
+
+  const binary = atob(file);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return {
+    blob: new Blob([bytes], { type: "application/pdf" }),
+    filename:
+      typeof payload?.filename === "string" && payload.filename
+        ? payload.filename
+        : fallbackFilename,
+    message:
+      typeof payload?.message === "string" && payload.message
+        ? payload.message
+        : PDF_DOWNLOADED_MESSAGE,
+  };
 }
 
-export async function downloadTransactionReceipt(id: string): Promise<{ blob: Blob; filename: string }> {
+export async function downloadTransactionReceipt(
+  id: string,
+  options?: { batch?: boolean },
+): Promise<{
+  blob: Blob;
+  filename: string;
+  message: string;
+}> {
   const res = await axiosInstance.get(`/transactions/${id}/receipt`, {
-    responseType: "blob",
     silent: true,
+    params: options?.batch ? { batch: true } : undefined,
   });
 
-  const filename = getFilenameFromContentDisposition(
-    res.headers?.["content-disposition"],
-    `receipt-${id}.pdf`,
-  );
-
-  const blob = res.data as Blob;
-  return { blob, filename };
+  return pdfFromDownloadPayload(res.data, `receipt-${id}.pdf`);
 }
 
 export type TransactionStatus = string;
@@ -39,6 +59,7 @@ export type TransactionDto = {
   provider?: string | null;
   serviceType?: string | null;
   reference?: string | null;
+  failureReason?: string | null;
   [key: string]: unknown;
 };
 
@@ -47,21 +68,40 @@ export type GetTransactionsParams = {
   type?: string;
   from?: string; // ISO date string
   to?: string; // ISO date string
+  page?: number;
+  limit?: number;
+};
+
+export type TransactionsSummary = {
+  totalSpend: number;
+  successfulCount: number;
+  totalTransactions: number;
+  lastActivity: {
+    id: string;
+    status?: string;
+    type?: string;
+    amount?: number;
+    provider?: string | null;
+    createdAt?: string;
+    date?: string;
+  } | null;
+};
+
+export type UserTransactionsResponse = {
+  transactions: TransactionDto[];
+  summary: TransactionsSummary;
 };
 
 /**
  * GET /transactions (auth required)
  */
-export async function fetchUserTransactions(params: GetTransactionsParams = {}): Promise<TransactionDto[]> {
+export async function fetchUserTransactions(
+  params: GetTransactionsParams = {},
+): Promise<UserTransactionsResponse> {
   const { data } = await axiosInstance.get<any>("/transactions", {
     params,
   });
 
-  // Backend may return either:
-  // - TransactionDto[]
-  // - { success: true, data: TransactionDto[] }
-  // - { data: TransactionDto[] }
-  // - { transactions: TransactionDto[] }
   const maybeArray =
     Array.isArray(data) ? data :
     Array.isArray(data?.data) ? data.data :
@@ -69,7 +109,40 @@ export async function fetchUserTransactions(params: GetTransactionsParams = {}):
     Array.isArray(data?.result) ? data.result :
     [];
 
-  return maybeArray as TransactionDto[];
+  const summaryRaw = data?.summary ?? {};
+  const last = summaryRaw?.lastActivity ?? null;
+
+  console.log('[FRONTEND RECEIVED FROM BACKEND API]', {
+    endpoint: '/transactions',
+    count: maybeArray.length,
+    rawBackendStatuses: maybeArray.map((t: any) => ({
+      id: t.id,
+      reference: t.reference,
+      statusFromDB: t.status,
+    })),
+  });
+
+  return {
+    transactions: maybeArray as TransactionDto[],
+    summary: {
+      totalSpend: Number(summaryRaw.totalSpend ?? 0),
+      successfulCount: Number(summaryRaw.successfulCount ?? 0),
+      totalTransactions: Number(
+        summaryRaw.totalTransactions ?? maybeArray.length ?? 0,
+      ),
+      lastActivity: last
+        ? {
+            id: String(last.id ?? ""),
+            status: last.status,
+            type: last.type,
+            amount: last.amount != null ? Number(last.amount) : undefined,
+            provider: last.provider ?? null,
+            createdAt: last.createdAt ?? last.date,
+            date: last.date ?? last.createdAt,
+          }
+        : null,
+    },
+  };
 }
 
 /**
@@ -84,20 +157,71 @@ export async function fetchTransactionById(id: string): Promise<TransactionDto |
   return tx ?? null;
 }
 
-export async function downloadAllTransactionReceipts(): Promise<{ blob: Blob; filename: string }> {
+export async function downloadAllTransactionReceipts(): Promise<{
+  blob: Blob;
+  filename: string;
+  message: string;
+}> {
   const res = await axiosInstance.get(`/transactions/receipts/all`, {
-    responseType: "blob",
     silent: true,
   });
 
-  const filename = getFilenameFromContentDisposition(
-    res.headers?.["content-disposition"],
-    `transactions.pdf`,
+  return pdfFromDownloadPayload(res.data, `transactions.pdf`);
+}
+
+/**
+ * ✅ GET /transactions/by-reference/:reference
+ * For bulk airtime, also returns `batch` (all per-phone transactions).
+ */
+export async function fetchTransactionByReference(
+  reference: string,
+): Promise<TransactionDto | null> {
+  if (!reference) return null;
+
+  const { data } = await axiosInstance.get<any>(
+    `/transactions/by-reference/${encodeURIComponent(reference)}`,
   );
 
+  const tx = (data?.data ?? data) as TransactionDto | null | undefined;
+  if (!tx) return null;
+
+  const batch = Array.isArray(data?.batch) ? data.batch : undefined;
   return {
-    blob: res.data as Blob,
-    filename,
+    ...tx,
+    batch,
+    batchReference: (data?.batchReference ?? tx.batchReference ?? null) as
+      | string
+      | null
+      | undefined,
+  };
+}
+
+export async function fetchTransactionsByReference(
+  reference: string,
+): Promise<{
+  transaction: TransactionDto | null;
+  batch: TransactionDto[];
+  batchReference: string | null;
+}> {
+  if (!reference) {
+    return { transaction: null, batch: [], batchReference: null };
+  }
+
+  const { data } = await axiosInstance.get<any>(
+    `/transactions/by-reference/${encodeURIComponent(reference)}`,
+  );
+
+  const tx = (data?.data ?? data) as TransactionDto | null | undefined;
+  const batch = Array.isArray(data?.batch)
+    ? (data.batch as TransactionDto[])
+    : tx
+      ? [tx]
+      : [];
+
+  return {
+    transaction: tx ?? null,
+    batch,
+    batchReference: (data?.batchReference as string | null) ?? null,
   };
 }
 

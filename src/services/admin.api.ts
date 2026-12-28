@@ -29,13 +29,18 @@ import type {
   UpdatePricingMarkupBody,
   ApiTicketStatus,
   ApiTxStatus,
+  AdminInvitation,
   ApiUserRole,
   ApiUserStatus,
+  CreateAdminInvitationBody,
+  WalletTotalBalance,
   ApiUtilityProvider,
   ApiProviderSettings,
   MonthlySalesDatum,
+  WeeklyActivityResponse,
 } from '@/types/admin-api'
 import type { MonthlyTxVolumeDatum } from '@/lib/admin/monthly-tx-volume-data'
+import type { ProfitListQuery, ProfitHistoryResult, ProfitServiceRow, ProfitGroupRow, ProfitSummary } from '@/types/profit'
 
 type SilentConfig = AxiosRequestConfig & { silent?: boolean }
 
@@ -192,6 +197,24 @@ export const AdminApiService = {
     const response = await requestData<null, unknown>(authApi, 'get', '/admin/dashboard')
     throwIfFailed(response, 'Failed to load dashboard')
     return unwrapData(response)
+  },
+
+  async getWeeklyActivity(date?: string): Promise<WeeklyActivityResponse> {
+    const response = await requestData<null, WeeklyActivityResponse>(
+      authApi,
+      'get',
+      '/admin/analytics/weekly-activity',
+      undefined,
+      { params: date ? { date } : undefined },
+    )
+    throwIfFailed(response, 'Failed to load weekly activity')
+    const payload = unwrapData(response) as WeeklyActivityResponse
+    return {
+      timezone: payload?.timezone ?? 'Africa/Lagos',
+      week: payload?.week ?? { startDate: '', endDate: '' },
+      trend: payload?.trend,
+      dailyActivity: Array.isArray(payload?.dailyActivity) ? payload.dailyActivity : [],
+    }
   },
 
   async globalSearch(q: string): Promise<unknown> {
@@ -474,5 +497,181 @@ export const AdminApiService = {
     if (response.success === false) {
       throw new Error(response.message || 'Failed to update user status')
     }
+  },
+
+  async deleteUser(userId: string): Promise<void> {
+    const response = await requestData<null, unknown>(
+      authApi,
+      'delete',
+      `/admin/users/${encodeURIComponent(userId)}`,
+    )
+    if (response.success === false) {
+      throw new Error(response.message || 'Failed to delete user')
+    }
+  },
+
+  async getProfitSummary(): Promise<ProfitSummary> {
+    const response = await requestData<null, ProfitSummary>(authApi, 'get', '/admin/profit/summary')
+    throwIfFailed(response, 'Failed to load profit summary')
+    return unwrapData(response) as ProfitSummary
+  },
+
+  async getProfitHistory(query: ProfitListQuery): Promise<ProfitHistoryResult> {
+    const response = await requestData<null, ProfitHistoryResult>(
+      authApi,
+      'get',
+      '/admin/profit/history',
+      undefined,
+      { params: stripUndefined({ ...query } as Record<string, unknown>) },
+    )
+    throwIfFailed(response, 'Failed to load profit history')
+    return unwrapData(response) as ProfitHistoryResult
+  },
+
+  async getProfitRange(query: ProfitListQuery): Promise<ProfitSummary> {
+    const response = await requestData<null, ProfitSummary>(
+      authApi,
+      'get',
+      '/admin/profit/range',
+      undefined,
+      { params: stripUndefined({ ...query } as Record<string, unknown>) },
+    )
+    throwIfFailed(response, 'Failed to load profit range')
+    return unwrapData(response) as ProfitSummary
+  },
+
+  async getProfitGrouped(query: ProfitListQuery): Promise<{ items: ProfitGroupRow[] }> {
+    const response = await requestData<null, { items: ProfitGroupRow[] }>(
+      authApi,
+      'get',
+      '/admin/profit/grouped',
+      undefined,
+      { params: stripUndefined({ ...query } as Record<string, unknown>) },
+    )
+    throwIfFailed(response, 'Failed to load grouped profit')
+    return unwrapData(response) as { items: ProfitGroupRow[] }
+  },
+
+  async getProfitByService(query: ProfitListQuery): Promise<{ items: ProfitServiceRow[] }> {
+    const response = await requestData<null, { items: ProfitServiceRow[] }>(
+      authApi,
+      'get',
+      '/admin/profit/by-service',
+      undefined,
+      { params: stripUndefined({ ...query } as Record<string, unknown>) },
+    )
+    throwIfFailed(response, 'Failed to load profit by service')
+    return unwrapData(response) as { items: ProfitServiceRow[] }
+  },
+
+  async getProfitProviders(serviceType?: string): Promise<{ providers: string[] }> {
+    const response = await requestData<null, { providers: string[] }>(
+      authApi,
+      'get',
+      '/admin/profit/providers',
+      undefined,
+      { params: stripUndefined({ serviceType } as Record<string, unknown>) },
+    )
+    throwIfFailed(response, 'Failed to load providers')
+    return unwrapData(response) as { providers: string[] }
+  },
+
+  async previewInvitation(token: string): Promise<{
+    name: string
+    email: string
+    role: string
+    expiresAt: string
+  }> {
+    const response = await requestData<null, { name: string; email: string; role: string; expiresAt: string }>(
+      authApi,
+      'get',
+      `/admin/invitations/token/${encodeURIComponent(token)}`,
+    )
+    throwIfFailed(response, 'This invitation is not valid')
+    return unwrapData(response) as {
+      name: string
+      email: string
+      role: string
+      expiresAt: string
+    }
+  },
+
+  async acceptInvitation(
+    token: string,
+    body: { password: string; confirmPassword: string; termsAccepted: boolean },
+  ): Promise<{ message?: string; email: string; role: string }> {
+    const response = await requestData<
+      { password: string; confirmPassword: string; termsAccepted: boolean },
+      { message?: string; email: string; role: string }
+    >(authApi, 'post', `/admin/invitations/${encodeURIComponent(token)}/accept`, body)
+    throwIfFailed(response, 'Could not accept this invitation')
+    return unwrapData(response) as { message?: string; email: string; role: string }
+  },
+
+  async getTotalWalletBalance(): Promise<WalletTotalBalance> {
+    const response = await requestData<null, WalletTotalBalance>(
+      authApi,
+      'get',
+      '/admin/wallet/total-balance',
+    )
+    throwIfFailed(response, 'Failed to load total wallet balance')
+    const data = unwrapData(response) as WalletTotalBalance
+    return {
+      totalWalletBalance: Number(data.totalWalletBalance ?? 0),
+      currency: data.currency || 'NGN',
+      userCount: Number(data.userCount ?? 0),
+    }
+  },
+
+  async listInvitations(): Promise<AdminInvitation[]> {
+    const response = await requestData<null, { items?: AdminInvitation[] }>(
+      authApi,
+      'get',
+      '/admin/invitations',
+    )
+    throwIfFailed(response, 'Failed to load invitations')
+    const data = unwrapData(response) as { items?: AdminInvitation[] }
+    return Array.isArray(data.items) ? data.items : []
+  },
+
+  async createInvitation(body: CreateAdminInvitationBody): Promise<unknown> {
+    const response = await requestData<CreateAdminInvitationBody, unknown>(
+      authApi,
+      'post',
+      '/admin/invitations',
+      body,
+    )
+    throwIfFailed(response, 'Failed to send invitation')
+    return unwrapData(response)
+  },
+
+  async resendInvitation(id: string): Promise<unknown> {
+    const response = await requestData<null, unknown>(
+      authApi,
+      'post',
+      `/admin/invitations/${encodeURIComponent(id)}/resend`,
+    )
+    throwIfFailed(response, 'Failed to resend invitation')
+    return unwrapData(response)
+  },
+
+  async deleteInvitation(id: string): Promise<unknown> {
+    const response = await requestData<null, unknown>(
+      authApi,
+      'delete',
+      `/admin/invitations/${encodeURIComponent(id)}`,
+    )
+    throwIfFailed(response, 'Failed to delete invitation')
+    return unwrapData(response)
+  },
+
+  async revokeInvitation(id: string): Promise<unknown> {
+    const response = await requestData<null, unknown>(
+      authApi,
+      'post',
+      `/admin/invitations/${encodeURIComponent(id)}/revoke`,
+    )
+    throwIfFailed(response, 'Failed to revoke invitation')
+    return unwrapData(response)
   },
 }

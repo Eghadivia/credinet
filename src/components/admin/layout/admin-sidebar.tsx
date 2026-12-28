@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 import { useAdminRbac } from '@/context/admin-rbac-provider'
+import { useAdminMe } from '@/queries/admin'
 import { AdminNavLinks } from '@/components/admin/layout/admin-nav-links'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +24,8 @@ export function AdminSidebar({
   loggingOut: boolean
 }) {
   const { roleLabel } = useAdminRbac()
+  const meQuery = useAdminMe(true)
+  const email = meQuery.data?.email?.trim() || ''
 
   return (
     <aside
@@ -39,7 +42,7 @@ export function AdminSidebar({
           {!collapsed ? (
             <div className="leading-tight">
               <p className="text-sm font-semibold text-white">CrediNet</p>
-              <p className="text-xs text-zinc-400">crediNet Admin</p>
+              <p className="text-xs text-zinc-400">{roleLabel}</p>
             </div>
           ) : null}
         </Link>
@@ -75,20 +78,26 @@ export function AdminSidebar({
       </div>
 
       <div className="border-t border-white/5 p-3">
-        <div className={cn('flex items-center gap-3 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10', collapsed && 'justify-center p-2')}>
+        <Link
+          href="/admin/profile"
+          className={cn(
+            'flex items-center gap-3 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10 transition hover:bg-white/10',
+            collapsed && 'justify-center p-2',
+          )}
+        >
           <Avatar className="h-10 w-10 border border-white/10">
             <AvatarFallback className="bg-primary text-primary-foreground">AD</AvatarFallback>
           </Avatar>
           {!collapsed ? (
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-white">Admin Console</p>
-              <p className="truncate text-xs text-zinc-400">admin@credinet.ng</p>
+              <p className="truncate text-xs text-zinc-400">{email || 'Signed in'}</p>
               <Badge className="mt-2 bg-white/10 text-[10px] font-semibold text-white hover:bg-white/15">
                 {roleLabel}
               </Badge>
             </div>
           ) : null}
-        </div>
+        </Link>
 
         <Button
           type="button"

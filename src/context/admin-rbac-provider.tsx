@@ -10,12 +10,18 @@ import React, {
 } from 'react'
 
 import { ADMIN_NAV, getRequiredAdminPermission } from '@/data/mock/admin-nav-config'
-import { ADMIN_RBAC_STORAGE_KEY, normalizeAdminRbacRole } from '@/lib/auth/post-login-path'
+import { getBrowserAuthToken } from '@/lib/auth/get-browser-auth-token'
+import { decodeJwtPayload } from '@/lib/auth/jwt-payload'
+import {
+  ADMIN_RBAC_STORAGE_KEY,
+  extractRolesFromJwtPayload,
+  normalizeAdminRbacRole,
+} from '@/lib/auth/post-login-path'
 import { filterNavByRole, getRoleLabel, roleHasPermission } from '@/lib/admin/rbac'
 import { useAdminMe } from '@/queries/admin'
 import type { AdminNavItem, AdminPermission, AdminRoleId } from '@/types/admin'
 
-const ROLES: AdminRoleId[] = ['super_admin', 'admin']
+const ROLES: AdminRoleId[] = ['super_admin', 'admin', 'credinet_admin', 'exec_admin']
 
 type AdminRbacContextValue = {
   role: AdminRoleId
@@ -29,17 +35,24 @@ type AdminRbacContextValue = {
 
 const AdminRbacContext = createContext<AdminRbacContextValue | null>(null)
 
-export function AdminRbacProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRoleState] = useState<AdminRoleId>('super_admin')
-  const meQuery = useAdminMe(true)
+function roleFromAccessToken(): AdminRoleId | null {
+  if (typeof window === 'undefined') return null
+  const token = getBrowserAuthToken()
+  if (!token) return null
+  const payload = decodeJwtPayload(token)
+  if (!payload) return null
+  for (const candidate of extractRolesFromJwtPayload(payload)) {
+    const mapped = normalizeAdminRbacRole(candidate)
+    if (mapped) return mapped
+  }
+  return null
+}
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const saved = localStorage.getItem(ADMIN_RBAC_STORAGE_KEY) as AdminRoleId | null
-    if (saved && ROLES.includes(saved)) {
-      setRoleState(saved)
-    }
-  }, [])
+export function AdminRbacProvider({ children }: { children: React.ReactNode }) {
+  const [role, setRoleState] = useState<AdminRoleId>(
+    () => roleFromAccessToken() ?? 'credinet_admin',
+  )
+  const meQuery = useAdminMe(true)
 
   /** Prefer backend role from `/admin/me` so JWT / real logins match permissions and sidebar. */
   useEffect(() => {

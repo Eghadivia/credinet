@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Skeleton } from '@/components/ui/skeleton'
+import { UserWalletHistoryCard } from '@/components/admin/user-wallet-history-card'
 import { useAdminRbac } from '@/context/admin-rbac-provider'
 import { mapApiUserToRow, mapUiStatusToApi } from '@/lib/admin/map-admin-user'
 import { mapApiTransactionToRow } from '@/lib/admin/map-transaction'
@@ -322,6 +323,8 @@ export function UserDetailPageView({ id }: { id: string }) {
           </CardContent>
         </Card>
       </div>
+
+      <UserWalletHistoryCard userId={user.id} />
     </div>
   )
 }

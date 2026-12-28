@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
   Calendar,
   ChevronDown,
   ChevronLeft,
@@ -11,7 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import DashboardNav from "@/features/dashboard-nav/dashboard-nav";
+import DashboardNav, { CN } from "@/features/dashboard-nav/dashboard-nav";
 import {
   downloadAllTransactionReceipts,
   downloadTransactionReceipt,
@@ -19,16 +20,14 @@ import {
   fetchUserTransactions,
   type TransactionDto,
 } from "@/services/transactions.api";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { TableSkeletonRow } from "@/components/global/skelton-loading/skelton";
+import { TransactionDetailsModalHeader } from "@/features/dashboard/transaction-details-modal-header";
+import { formatLagosModalDate, formatLagosTableDate } from "@/lib/time/lagos";
+import { extractElectricityDetails } from "@/lib/payments/electricity-token";
+import { CopyTokenButton } from "@/components/payments/copy-token-button";
+
+const AMOUNT_COLOR = "#FF5A5F";
 
 interface Transaction {
   id: string;
@@ -37,56 +36,69 @@ interface Transaction {
   recipientDetails: string;
   amount: number;
   dateTime: string;
-  status: "success" | "pending" | "failed" | "refunded";
-  icon: string;
+  createdAt?: string;
+  status: "success" | "pending" | "failed" | "refunded" | "expired" | "cancelled";
 }
 
-function formatDateTime(iso?: string) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-NG", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  }).format(d);
+function formatTableDate(iso?: string) {
+  return formatLagosTableDate(iso);
+}
+
+function formatModalDate(iso?: string) {
+  return formatLagosModalDate(iso);
 }
 
 function normalizeStatus(s?: string): Transaction["status"] {
   const v = (s ?? "").toLowerCase();
   if (v.includes("success")) return "success";
+  if (v.includes("cancel")) return "cancelled";
+  if (v.includes("expire")) return "expired";
   if (v.includes("fail") || v.includes("error")) return "failed";
   if (v.includes("refund")) return "refunded";
-  if (v.includes("pend")) return "pending";
-  // fallback
+  if (v.includes("pend") || v.includes("initiate")) return "pending";
   return "pending";
 }
 
-function iconForType(type?: string) {
-  const t = (type ?? "").toLowerCase();
-  if (t.includes("airtime")) return "📱";
-  if (t.includes("electric")) return "⚡";
-  if (t.includes("cable") || t.includes("tv")) return "📺";
-  if (t.includes("data")) return "🌐";
-  return "🧾";
+function statusLabel(status: Transaction["status"]) {
+  switch (status) {
+    case "success":
+      return "SUCCESSFUL";
+    case "pending":
+      return "PENDING";
+    case "failed":
+      return "FAILED";
+    case "cancelled":
+      return "CANCELLED";
+    case "refunded":
+      return "REFUNDED";
+    case "expired":
+      return "EXPIRED";
+    default:
+      return "PENDING";
+  }
 }
 
-function formatNaira(amount: number) {
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-  }).format(amount);
+function getStatusColor(status: string) {
+  switch (status) {
+    case "success":
+      return "bg-[#E8F5E9] text-[#28A745]";
+    case "pending":
+      return "bg-[#FFF8E1] text-[#F59E0B]";
+    case "failed":
+      return "bg-[#FFEBEE] text-[#DC2626]";
+    case "cancelled":
+      return "bg-[#F3F4F6] text-[#6B7280]";
+    case "refunded":
+      return "bg-[#E3F2FD] text-[#1E88E5]";
+    case "expired":
+      return "bg-[#F3F4F6] text-[#6B7280]";
+    default:
+      return "bg-gray-100 text-gray-800";
+  }
 }
 
-function titleCase(value: string) {
-  return value
-    .trim()
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+function formatAmount(amount: number) {
+  return `₦${Number(amount).toLocaleString("en-NG")}`;
 }
 
 function pickRecipient(dto: TransactionDto) {
@@ -120,33 +132,19 @@ function mapTransaction(dto: TransactionDto): Transaction {
     "—";
   const amount =
     typeof dto.amount === "number" ? dto.amount : Number(dto.amount ?? 0);
+  const createdAt = dto.createdAt as string | undefined;
 
   return {
     id: String(dto.id),
-    serviceType: titleCase(type),
-    provider: titleCase(String(provider)),
+    serviceType: String(type).replace(/_/g, " ").toUpperCase(),
+    provider: String(provider),
     recipientDetails: pickRecipient(dto),
     amount: Number.isFinite(amount) ? amount : 0,
-    dateTime: formatDateTime(dto.createdAt as string | undefined),
+    dateTime: formatTableDate(createdAt),
+    createdAt,
     status: normalizeStatus(dto.status as string | undefined),
-    icon: iconForType(type),
   };
 }
-
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case "success":
-      return "bg-emerald-100 text-emerald-700";
-    case "pending":
-      return "bg-amber-100 text-amber-700";
-    case "failed":
-      return "bg-rose-100 text-rose-700";
-    case "refunded":
-      return "bg-blue-100 text-blue-700";
-    default:
-      return "bg-gray-100 text-gray-800";
-  }
-};
 
 function getPageItems(current: number, total: number) {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -205,43 +203,52 @@ export default function HistoryPage() {
     data: "DATA",
     electricity: "ELECTRICITY",
     cable: "CABLE",
+    education: "EDUCATION",
   };
 
   useEffect(() => {
     let cancelled = false;
-    const run = async () => {
-      setLoading(true);
-      setError(null);
+    const run = async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const params: Record<string, string> = {};
-        if (filterStatus !== "all") params.status = filterStatus.toUpperCase();      
+        const params: Record<string, string> = {
+          limit: "10000",
+        };
+        if (filterStatus !== "all") params.status = filterStatus.toUpperCase();
         if (filterType !== "all") {
           params.type = typeMap[filterType];
         }
-        if (fromDate && toDate) {         
-          params.from = new Date(fromDate).toISOString();
-          params.to = new Date(toDate).toISOString();
+        if (fromDate && toDate) {
+          params.from = fromDate;
+          params.to = toDate;
         }
 
         const data = await fetchUserTransactions(params);
         if (cancelled) return;
-        setRows(data.map(mapTransaction));
-        setPage(1);
+        setRows(data.transactions.map(mapTransaction));
+        if (!silent) setPage(1);
       } catch (e) {
-        if (cancelled) return;
+        if (cancelled || silent) return;
         setError(
           e instanceof Error ? e.message : "Failed to load transactions",
         );
         setRows([]);
         setPage(1);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !silent) setLoading(false);
       }
     };
 
     void run();
+    const refresh = window.setInterval(() => {
+      void run(true);
+    }, 8000);
     return () => {
       cancelled = true;
+      window.clearInterval(refresh);
     };
   }, [filterStatus, filterType, fromDate, toDate]);
 
@@ -300,164 +307,179 @@ export default function HistoryPage() {
     };
   }, [detailsOpen, detailsId]);
 
- 
+  const exportDisabled =
+    loading ||
+    Boolean(error) ||
+    filteredTransactions.length === 0 ||
+    exportingAll;
 
   return (
-    <div className="min-h-screen bg-[#fbfbfb]">
-      <DashboardNav />
+    <DashboardNav title="History">
+      <div className="mx-auto max-w-[1580px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {/* Hero banner — compact height; artwork sits on the right like Figma */}
+        <section
+          className="relative mb-5 min-h-[200px] overflow-hidden rounded-[24px] px-6 py-7 text-white sm:min-h-[220px] sm:px-9 sm:py-8"
+          style={{
+            background:
+              "linear-gradient(115deg, #010127 0%, #080232 40%, #210154 100%)",
+          }}
+        >
+          <img
+            src="/assets/images/history-banner.png"
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[58%] select-none object-cover object-right md:block lg:w-[52%]"
+          />
 
-      <div className="mx-auto w-full max-w-8xl px-4 sm:px-6 lg:px-10 xl:px-12 py-8">
-        <div className="flex items-start justify-between gap-4 rounded-[32px] border border-[#f0eeee] bg-white p-8 shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-          <div>
-            <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
+          <div className="relative z-[1] max-w-[480px]">
+            <p
+              className="mb-3 text-[11px] font-bold uppercase tracking-[0.2em]"
+              style={{ color: CN.welcomeRed }}
+            >
               Ledger
             </p>
-            <h1 className="text-3xl font-black tracking-[-0.05em] text-[#171717] sm:text-5xl">
+            <h2 className="text-[28px] font-bold leading-tight tracking-[-0.03em] sm:text-[36px]">
               Transaction History
-            </h1>
-            <p className="mt-3 text-[#77777c] text-sm">
+            </h2>
+            <p className="mt-2.5 text-[15px] text-white/70">
               Review and manage your financial interactions across the ledger.
             </p>
+            <button
+              type="button"
+              disabled={exportDisabled}
+              className={[
+                "mt-6 inline-flex h-11 w-fit items-center gap-2 rounded-full px-6 text-[13px] font-semibold text-white transition",
+                exportDisabled
+                  ? "cursor-not-allowed bg-white/20 text-white/60"
+                  : "shadow-[0_12px_28px_rgba(247,72,89,0.35)] hover:opacity-95",
+              ].join(" ")}
+              style={exportDisabled ? undefined : { background: CN.gradient }}
+              onClick={async () => {
+                if (exportingAll) return;
+                setExportingAll(true);
+                try {
+                  const { blob, filename, message } =
+                    await downloadAllTransactionReceipts();
+                  triggerBrowserDownload(blob, filename);
+                  toast.success(message);
+                } catch (e) {
+                  toast.error(
+                    e instanceof Error
+                      ? e.message
+                      : "Failed to download report",
+                  );
+                } finally {
+                  setExportingAll(false);
+                }
+              }}
+            >
+              {exportingAll ? "Preparing…" : "Export Report"}
+              {!exportingAll ? <ArrowRight className="h-4 w-4" /> : null}
+            </button>
+          </div>
+        </section>
+
+        {/* Filters */}
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative lg:col-span-4">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <Input
+              type="text"
+              placeholder="Search businesses..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="h-11 rounded-[12px] border border-[#E5E7EB] bg-white pl-10 text-[13px] shadow-none focus-visible:border-[#A144F7] focus-visible:ring-0 placeholder:text-gray-500"
+            />
           </div>
 
-          <button
-            type="button"
-            disabled={
-              loading ||
-              Boolean(error) ||
-              filteredTransactions.length === 0 ||
-              exportingAll
-            }
-            className={[
-              "inline-flex items-center gap-2 rounded-xl cursor-pointer font-semibold px-5 py-3 shadow-sm transition",
-              loading ||
-              Boolean(error) ||
-              filteredTransactions.length === 0 ||
-              exportingAll
-                ? "bg-slate-200 text-slate-500 cursor-not-allowed"
-                : "bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 text-white",
-            ].join(" ")}
-            onClick={async () => {
-              if (exportingAll) return;
+          <div className="relative lg:col-span-2">
+            <Calendar className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <Input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-11 rounded-[12px] border border-[#E5E7EB] bg-white pl-10 text-[13px] text-[#6B7280] shadow-none focus-visible:border-[#A144F7] focus-visible:ring-0"
+            />
+          </div>
 
-              setExportingAll(true);
-              try {
-                const { blob, filename } =
-                  await downloadAllTransactionReceipts();
-                triggerBrowserDownload(blob, filename);
-                toast.success("Report downloaded successfully.");
-              } catch (e) {
-                toast.error(
-                  e instanceof Error ? e.message : "Failed to download report",
-                );
-              } finally {
-                setExportingAll(false);
-              }
-            }}
-          >
-            <Download className="h-4 w-4" />
-            {exportingAll ? "Preparing…" : "Export Report"}
-          </button>
-        </div>
+          <div className="relative lg:col-span-2">
+            <Calendar className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <Input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-11 rounded-[12px] border border-[#E5E7EB] bg-white pl-10 text-[13px] text-[#6B7280] shadow-none focus-visible:border-[#A144F7] focus-visible:ring-0"
+            />
+          </div>
 
-        <div className="mt-6 rounded-[28px] bg-white border border-[#f0eeee] shadow-[0_18px_50px_rgba(23,23,23,0.04)] p-4 sm:p-5">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5 relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <Input
-                type="text"
-                placeholder="Search by recipient or reference..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="h-12 rounded-2xl pl-11 bg-[#f7f7f8] border border-transparent focus-visible:ring-0 focus-visible:border-[#ff5a57]"
-              />
-            </div>
+          <div className="relative lg:col-span-2">
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className="h-11 w-full appearance-none rounded-[12px] border border-[#E5E7EB] bg-white px-4 pr-10 text-[13px] font-medium text-[#374151] focus:border-[#A144F7] focus:outline-none"
+            >
+              <option value="all">Service Type</option>
+              <option value="airtime">Airtime</option>
+              <option value="electricity">Electricity</option>
+              <option value="data">Data</option>
+              <option value="cable">Cable TV</option>
+              <option value="education">Education</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+          </div>
 
-            <div className="md:col-span-3 relative">
-              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="h-12 rounded-2xl pl-10 bg-[#f7f7f8] border border-transparent"
-                />
-                <Input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="h-12 rounded-2xl bg-[#f7f7f8] border border-transparent"
-                />
-              </div>
-            </div>
-
-            <div className="md:col-span-2 relative">
-              <select
-                value={filterType}
-                onChange={(e) => setFilterType(e.target.value)}
-                className="h-12 w-full appearance-none rounded-2xl bg-[#f7f7f8] border border-transparent px-4 pr-10 text-sm font-semibold text-slate-700 focus:outline-none focus:border-[#ff5a57]"
-              >
-                <option value="all">Service Type</option>
-                <option value="airtime">Airtime</option>
-                <option value="electricity">Electricity</option>
-                <option value="data">Data</option>
-                <option value="cable">Cable TV</option>
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
-            </div>
-
-            <div className="md:col-span-2 relative">
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="h-12 w-full appearance-none rounded-2xl bg-[#f7f7f8] border border-transparent px-4 pr-10 text-sm font-semibold text-slate-700 focus:outline-none focus:border-[#ff5a57]"
-              >
-                <option value="all">Status</option>
-                <option value="success">Successful</option>
-                <option value="pending">Pending</option>
-                <option value="failed">Failed</option>
-                <option value="refunded">Refunded</option>
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
-            </div>
+          <div className="relative lg:col-span-2">
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="h-11 w-full appearance-none rounded-[12px] border border-[#E5E7EB] bg-white px-4 pr-10 text-[13px] font-medium text-[#374151] focus:border-[#A144F7] focus:outline-none"
+            >
+              <option value="all">Status</option>
+              <option value="success">Successful</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
           </div>
         </div>
 
-        <div className="mt-6 rounded-[28px] bg-white border border-[#f0eeee] shadow-[0_18px_50px_rgba(23,23,23,0.04)] overflow-hidden">
+        {/* Table */}
+        <div className="overflow-hidden rounded-[20px] border border-[#E8E8EE] bg-white shadow-[0_8px_24px_rgba(17,17,17,0.04)]">
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[760px]">
               <thead>
-                <tr className="bg-[#f7f7f8] border-b border-[#f0eeee] text-[11px] uppercase tracking-widest text-slate-500">
-                  <th className="px-6 py-4 text-left font-semibold">
-                    Service Type
-                  </th>
-                  <th className="px-6 py-4 text-left font-semibold">
-                    Provider
-                  </th>
-                  <th className="px-6 py-4 text-left font-semibold">
-                    Recipient Details
-                  </th>
-                  <th className="px-6 py-4 text-left font-semibold">Amount</th>
-                  <th className="px-6 py-4 text-left font-semibold">Status</th>
-                  <th className="px-6 py-4 text-left font-semibold">
-                    Date &amp; Time
-                  </th>
-                  <th className="px-6 py-4 text-left font-semibold">Actions</th>
+                <tr className="border-b border-[#EEEEF2]">
+                  {(
+                    [
+                      "Service",
+                      "Provider",
+                      "Amount",
+                      "Date",
+                      "Status",
+                      "Action",
+                    ] as const
+                  ).map((col) => (
+                    <th
+                      key={col}
+                      className="px-5 py-3.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-[#888888]"
+                    >
+                      {col}
+                    </th>
+                  ))}
                 </tr>
               </thead>
 
               <tbody>
-               {loading ? (
-              <>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <TableSkeletonRow key={i} />
-                ))}
-              </>
+                {loading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableSkeletonRow key={i} />
+                  ))
                 ) : error ? (
                   <tr>
                     <td
-                      colSpan={7}
-                      className="px-6 py-10 text-center text-rose-600"
+                      colSpan={6}
+                      className="px-5 py-10 text-center text-[14px] text-rose-600"
                     >
                       {error}
                     </td>
@@ -466,73 +488,58 @@ export default function HistoryPage() {
                   paginatedTransactions.map((transaction) => (
                     <tr
                       key={transaction.id}
-                      className="border-b border-slate-100 hover:bg-slate-50/50"
+                      className="border-b border-[#F0F0F4] last:border-b-0"
                     >
-                      <td className="px-6 py-5 text-sm">
-                        <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-xl bg-slate-100 grid place-items-center">
-                            <span className="text-lg">{transaction.icon}</span>
-                          </div>
-                          <div className="font-semibold text-slate-900">
-                            {transaction.serviceType}
-                          </div>
-                        </div>
+                      <td className="px-5 py-4 text-[14px]  uppercase text-black">
+                        {transaction.serviceType}
                       </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-slate-900">
+                      <td className="px-5 py-4 text-[14px] text-black">
                         {transaction.provider}
                       </td>
-
-                      <td className="px-6 py-5 text-sm text-slate-600">
-                        {transaction.recipientDetails}
+                      <td className="px-5 py-4 text-[14px]  text-black">
+                        {formatAmount(transaction.amount)}
                       </td>
-
-                      <td className="px-6 py-5 text-sm font-extrabold text-slate-900">
-                        {formatNaira(transaction.amount)}
+                      <td className="px-5 py-4 text-[13px] whitespace-nowrap text-[#888888]">
+                        {transaction.dateTime}
                       </td>
-
-                      <td className="px-6 py-5 text-sm">
+                      <td className="px-5 py-4">
                         <span
                           className={[
-                            "inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold",
+                            "inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase",
                             getStatusColor(transaction.status),
                           ].join(" ")}
                         >
-                          {transaction.status.toUpperCase()}
+                          {statusLabel(transaction.status)}
                         </span>
                       </td>
-
-                      <td className="px-6 py-5 text-sm text-slate-600 whitespace-nowrap">
-                        {transaction.dateTime}
-                      </td>
-
-                      <td className="px-6 py-5 text-sm">
+                      <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            className="text-slate-500 cursor-pointer hover:text-slate-900"
+                            className="text-[#9CA3AF] transition hover:text-[#374151]"
                             aria-label="View"
                             onClick={() => {
                               setDetailsId(transaction.id);
                               setDetailsOpen(true);
                             }}
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="h-4 w-4" strokeWidth={1.75} />
                           </button>
                           <button
                             type="button"
-                            className="text-[#F84B44] cursor-pointer hover:opacity-90"
+                            className="text-[#9CA3AF] transition hover:text-[#374151] disabled:opacity-50"
                             aria-label="Download"
                             disabled={downloadingId === transaction.id}
                             onClick={async () => {
                               if (downloadingId) return;
                               setDownloadingId(transaction.id);
                               try {
-                                const { blob, filename } =
+                                const { blob, filename, message } =
                                   await downloadTransactionReceipt(
                                     transaction.id,
                                   );
                                 triggerBrowserDownload(blob, filename);
+                                toast.success(message);
                               } catch (e) {
                                 toast.error(
                                   e instanceof Error
@@ -544,7 +551,7 @@ export default function HistoryPage() {
                               }
                             }}
                           >
-                            <Download className="h-4 w-4" />
+                            <Download className="h-4 w-4" strokeWidth={1.75} />
                           </button>
                         </div>
                       </td>
@@ -553,8 +560,8 @@ export default function HistoryPage() {
                 ) : (
                   <tr>
                     <td
-                      colSpan={7}
-                      className="px-6 py-10 text-center text-slate-500"
+                      colSpan={6}
+                      className="px-5 py-10 text-center text-[14px] text-[#888888]"
                     >
                       No transactions found yet.
                     </td>
@@ -564,34 +571,33 @@ export default function HistoryPage() {
             </table>
           </div>
 
-          {/* Pagination */}
           {!loading && !error && filteredTransactions.length > 0 ? (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 px-6 py-4 bg-slate-50/60 border-t border-slate-200/60">
-              <div className="text-xs text-slate-500">
+            <div className="flex flex-col gap-4 border-t border-[#EEEEF2] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-[13px] text-[#6B7280]">
                 Showing{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-[#111111]">
                   {(currentPage - 1) * pageSize + 1}
                 </span>{" "}
                 to{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-[#111111]">
                   {Math.min(
                     currentPage * pageSize,
                     filteredTransactions.length,
                   )}
                 </span>{" "}
                 of{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-[#111111]">
                   {filteredTransactions.length}
                 </span>{" "}
-                entries
+                Entries
               </div>
 
-              <div className="flex items-center justify-end gap-1">
+              <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage <= 1}
-                  className="h-9 w-9 grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-50"
+                  className="grid h-8 w-8 place-items-center rounded-full text-[#6B7280] transition hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Previous page"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -601,7 +607,7 @@ export default function HistoryPage() {
                   item === "..." ? (
                     <div
                       key={`ellipsis-${idx}`}
-                      className="h-9 px-2 grid place-items-center text-slate-400"
+                      className="grid h-8 place-items-center px-1 text-[#9CA3AF]"
                     >
                       …
                     </div>
@@ -611,11 +617,16 @@ export default function HistoryPage() {
                       type="button"
                       onClick={() => setPage(item)}
                       className={[
-                        "h-9 w-9 rounded-lg text-sm font-semibold",
+                        "grid h-8 w-8 place-items-center rounded-full text-[13px] font-semibold transition",
                         item === currentPage
-                          ? "bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] text-white shadow-sm"
-                          : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                          ? "text-white shadow-[0_8px_18px_rgba(161,68,247,0.35)]"
+                          : "text-[#6B7280] hover:bg-[#F3F4F6]",
                       ].join(" ")}
+                      style={
+                        item === currentPage
+                          ? { background: CN.purple }
+                          : undefined
+                      }
                       aria-current={item === currentPage ? "page" : undefined}
                     >
                       {item}
@@ -627,7 +638,7 @@ export default function HistoryPage() {
                   type="button"
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage >= totalPages}
-                  className="h-9 w-9 grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-50"
+                  className="grid h-8 w-8 place-items-center rounded-full text-[#6B7280] transition hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Next page"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -638,176 +649,329 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      <Dialog
-        open={detailsOpen}
-        onOpenChange={(open) => {
-          setDetailsOpen(open);
-          if (!open) {
+      {/* Transaction Details modal */}
+      {detailsOpen ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#111111]/50 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            setDetailsOpen(false);
             setDetailsId(null);
             setDetails(null);
             setDetailsError(null);
             setDetailsLoading(false);
-          }
-        }}
-      >
-        <DialogContent className="max-w-2xl rounded-3xl border border-[#f0eeee]">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900">
-              Transaction details
-            </DialogTitle>
-            <DialogDescription className="text-slate-500">
-              View full information about this transaction.
-            </DialogDescription>
-          </DialogHeader>
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tx-details-title"
+        >
+          <div
+            className="relative w-full max-w-[560px] overflow-hidden rounded-[28px] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.28)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <TransactionDetailsModalHeader
+              onClose={() => {
+                setDetailsOpen(false);
+                setDetailsId(null);
+                setDetails(null);
+                setDetailsError(null);
+                setDetailsLoading(false);
+              }}
+            />
 
-          {detailsLoading ? (
-            <div className="py-10 text-center text-slate-500">Loading…</div>
-          ) : detailsError ? (
-            <div className="py-6">
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 text-sm font-medium">
-                {detailsError}
-              </div>
-              <div className="mt-4 flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    if (!detailsId) return;                  
-                    setDetailsOpen(false);
-                    setTimeout(() => setDetailsOpen(true), 0);
-                  }}
-                >
-                  Try again
-                </Button>
-              </div>
-            </div>
-          ) : details ? (
-            <div className="space-y-5">
-              {(() => {
-                const anyTx = details as Record<string, unknown>;
-                const phone =
-                  (anyTx.phone as string | undefined) ??
-                  (anyTx.recipientPhone as string | undefined) ??
-                  (anyTx.msisdn as string | undefined);
-                const meterNumber =
-                  (anyTx.meterNumber as string | undefined) ??
-                  (anyTx.accountNumber as string | undefined);
-                const provider =
-                  (details.provider as string | undefined) ??
-                  (details.serviceType as string | undefined) ??
-                  (details.type as string | undefined);
+            <div className="px-5 pb-6 pt-2">
+              {detailsLoading ? (
+                <div className="py-10 text-center text-[14px] text-[#888888]">
+                  Loading…
+                </div>
+              ) : detailsError ? (
+                <div className="py-4">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                    {detailsError}
+                  </div>
+                  <div className="mt-4 flex justify-center">
+                    <button
+                      type="button"
+                      className="rounded-full px-5 py-2 text-[13px] font-semibold text-white"
+                      style={{ background: CN.gradient }}
+                      onClick={() => {
+                        if (!detailsId) return;
+                        setDetailsError(null);
+                        setDetailsLoading(true);
+                        void fetchTransactionById(detailsId)
+                          .then((tx) => setDetails(tx))
+                          .catch((e) =>
+                            setDetailsError(
+                              e instanceof Error
+                                ? e.message
+                                : "Failed to load transaction",
+                            ),
+                          )
+                          .finally(() => setDetailsLoading(false));
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              ) : details ? (
+                (() => {
+                  const anyTx = details as Record<string, unknown>;
+                  const phone =
+                    (anyTx.phone as string | undefined) ??
+                    (anyTx.recipientPhone as string | undefined) ??
+                    (anyTx.msisdn as string | undefined);
+                  const meterNumber =
+                    (anyTx.meterNumber as string | undefined) ??
+                    (anyTx.accountNumber as string | undefined);
+                  const smartcard =
+                    (anyTx.smartcardNumber as string | undefined) ??
+                    (anyTx.cardNumber as string | undefined);
+                  const provider =
+                    (details.provider as string | undefined) ??
+                    (details.serviceType as string | undefined) ??
+                    (details.type as string | undefined);
+                  const service = String(
+                    (details.type as string | undefined) ??
+                      (details.serviceType as string | undefined) ??
+                      "—",
+                  ).replace(/_/g, " ");
+                  const reference =
+                    (details.reference as string | undefined) ?? "—";
+                  const status = normalizeStatus(
+                    details.status as string | undefined,
+                  );
 
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Status
-                      </div>
-                      <div className="mt-2">
+                  const rows: Array<{
+                    label: string;
+                    value: ReactNode;
+                  }> = [
+                    {
+                      label: "Services",
+                      value: (
+                        <span className="font-bold uppercase text-black">
+                          {service}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Provider",
+                      value: (
+                        <span className="text-black">
+                          {provider ? String(provider) : "—"}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Amount",
+                      value: (
+                        <span
+                          className="font-bold"
+                          style={{ color: AMOUNT_COLOR }}
+                        >
+                          {formatAmount(Number(details.amount ?? 0))}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Date",
+                      value: (
+                        <span className="text-black">
+                          {formatModalDate(
+                            details.createdAt as string | undefined,
+                          )}
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Status",
+                      value: (
                         <span
                           className={[
-                            "inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold",
-                            getStatusColor(
-                              normalizeStatus(
-                                details.status as string | undefined,
-                              ),
-                            ),
+                            "inline-flex rounded-full px-3.5 py-1 text-[11px] font-bold uppercase",
+                            getStatusColor(status),
                           ].join(" ")}
                         >
-                          {normalizeStatus(
-                            details.status as string | undefined,
-                          ).toUpperCase()}
+                          {statusLabel(status)}
                         </span>
-                      </div>
-                    </div>
+                      ),
+                    },
+                  ];
 
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Amount
-                      </div>
-                      <div className="mt-2 text-lg font-extrabold text-slate-900">
-                        {formatNaira(Number(details.amount ?? 0))}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Provider
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900">
-                        {provider ? titleCase(String(provider)) : "—"}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Service Type
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900">
-                        {titleCase(
-                          String(
-                            (details.type as string | undefined) ??
-                              (details.serviceType as string | undefined) ??
-                              "—",
-                          ),
-                        )}
-                      </div>
-                    </div>
-
-                    {phone ? (
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                        <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                          Phone Number
+                  if (phone) {
+                    rows.push({
+                      label: "Phone Number",
+                      value: (
+                        <span className="break-all text-black">
+                          +234 {String(phone)}
+                        </span>
+                      ),
+                    });
+                  }
+                  const electricity = extractElectricityDetails(details);
+                  const effectiveMeterNumber =
+                    meterNumber ?? electricity.meterNumber ?? undefined;
+                  if (effectiveMeterNumber) {
+                    rows.push({
+                      label: "Meter Number",
+                      value: (
+                        <span className="break-all text-black">
+                          {String(effectiveMeterNumber)}
+                        </span>
+                      ),
+                    });
+                  }
+                  if (electricity.customerName) {
+                    rows.push({
+                      label: "Customer Name",
+                      value: (
+                        <span className="break-words text-black">
+                          {electricity.customerName}
+                        </span>
+                      ),
+                    });
+                  }
+                  if (electricity.customerAddress) {
+                    rows.push({
+                      label: "Meter Address",
+                      value: (
+                        <span className="break-words text-black">
+                          {electricity.customerAddress}
+                        </span>
+                      ),
+                    });
+                  }
+                  if (electricity.token) {
+                    rows.push({
+                      label: "Electricity Token",
+                      value: (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          <span className="break-all font-mono font-bold text-[#6D28D9]">
+                            {electricity.token}
+                          </span>
+                          <CopyTokenButton token={electricity.token} />
                         </div>
-                        <div className="mt-2 text-sm font-semibold text-slate-900 break-all">
-                         +234 {String(phone)}
-                        </div>
-                      </div>
-                    ) : null}
+                      ),
+                    });
+                  }
+                  if (electricity.units) {
+                    rows.push({
+                      label: "Units",
+                      value: (
+                        <span className="break-all text-black">
+                          {electricity.units}
+                        </span>
+                      ),
+                    });
+                  }
+                  if (smartcard) {
+                    rows.push({
+                      label: "Smartcard",
+                      value: (
+                        <span className="break-all text-black">
+                          {String(smartcard)}
+                        </span>
+                      ),
+                    });
+                  }
 
-                    {meterNumber ? (
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                        <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                          Meter Number
-                        </div>
-                        <div className="mt-2 text-sm font-semibold text-slate-900 break-all">
-                          {String(meterNumber)}
-                        </div>
-                      </div>
-                    ) : null}
+                  rows.push({
+                    label: "Reference",
+                    value: (
+                      <span className="break-all text-black">
+                        {String(reference)}
+                      </span>
+                    ),
+                  });
 
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Date &amp; Time
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900">
-                        {formatDateTime(
-                          details.createdAt as string | undefined,
-                        )}
-                      </div>
+                  const txStatus = String(details.status || "").toUpperCase();
+                  const isTxRefunded = txStatus === "REFUNDED" || txStatus === "REFUND_PENDING";
+                  const isTxFailed = txStatus === "FAILED";
+                  let rawReason = details.failureReason ? String(details.failureReason) : "";
+                  if (rawReason === "Amount < ₦50") rawReason = "";
+
+                  if (rawReason || isTxFailed || isTxRefunded) {
+                    const reasonText = rawReason || (isTxRefunded ? "Utility provider order failed" : "Transaction processing failed");
+                    rows.push({
+                      label: "Reason",
+                      value: (
+                        <span className="break-words font-semibold text-red-600">
+                          {reasonText}
+                        </span>
+                      ),
+                    });
+
+                    let refundText = "";
+                    if (isTxRefunded) {
+                      refundText = "Payment is refunded";
+                    } else if (isTxFailed) {
+                      const amt = Number(details.amount || 0);
+                      if (amt > 0 && amt < 50) {
+                        refundText = "System is not allowed to refund payment below ₦50";
+                      } else {
+                        refundText = "Payment is not refunded";
+                      }
+                    }
+
+                    if (refundText) {
+                      rows.push({
+                        label: "Refund Status",
+                        value: (
+                          <span className="break-words font-semibold text-purple-700">
+                            {refundText}
+                          </span>
+                        ),
+                      });
+                    }
+                  }
+
+                  return (
+                    <div className="overflow-hidden rounded-[14px] border border-[#E5E7EB]">
+                      {rows.map((row, index) => (
+                        <DetailRow
+                          key={row.label}
+                          label={row.label}
+                          value={row.value}
+                          striped={index % 2 === 1}
+                          last={index === rows.length - 1}
+                        />
+                      ))}
                     </div>
-
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-slate-400">
-                        Reference
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900 break-all">
-                        {String(
-                          (details.reference as string | undefined) ?? "—",
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
+                  );
+                })()
+              ) : (
+                <div className="py-10 text-center text-[14px] text-[#888888]">
+                  No transaction found.
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="py-10 text-center text-slate-500">
-              No transaction found.
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+          </div>
+        </div>
+      ) : null}
+    </DashboardNav>
+  );
+}
+
+function DetailRow({
+  label,
+  value,
+  last = false,
+  striped = false,
+}: {
+  label: string;
+  value: ReactNode;
+  last?: boolean;
+  striped?: boolean;
+}) {
+  return (
+    <div
+      className={[
+        "flex items-center justify-between gap-4 px-4 py-[15px] text-[14px]",
+        last ? "" : "border-b border-[#F0F0F3]",
+        striped ? "bg-[#F9FAFB]" : "bg-white",
+      ].join(" ")}
+    >
+      <span className="font-normal text-[#9CA3AF]">{label}</span>
+      <div className="min-w-0 shrink text-right">{value}</div>
     </div>
   );
 }

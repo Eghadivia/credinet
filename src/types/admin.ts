@@ -1,8 +1,11 @@
 import type { LucideIcon } from 'lucide-react'
+import { ApiServiceType } from './admin-api'
 
 export type AdminRoleId =
   | 'super_admin'
   | 'admin'
+  | 'credinet_admin'
+  | 'exec_admin'
   | 'finance_manager'
   | 'support_agent'
   | 'operations_manager'
@@ -17,6 +20,7 @@ export type AdminPermission =
   | 'databundle'
   | 'electricity'
   | 'cable'
+  | 'education'
   /** Transaction & service reports (non–financial analytics) */
   | 'reports'
   /** Financial / revenue analytics — Super Admin only per product spec */
@@ -29,6 +33,7 @@ export type AdminPermission =
   | 'provider_settings'
   | 'notifications'
   | 'profile'
+  | 'profit'
 
 export type RefundStatus = 'Initiated' | 'Processing' | 'Completed' | 'Failed'
 
@@ -43,7 +48,7 @@ export type AdminNavItem = {
   hiddenInNav?: boolean
 }
 
-export type TxStatus = 'Successful' | 'Pending' | 'Failed' | 'Refunded'
+export type TxStatus = 'Successful' | 'Pending' | 'Failed' | 'Refunded' | 'Expired' | 'Cancelled'
 
 export type AdminTransactionRow = {
   id: string
@@ -80,8 +85,10 @@ export type ProviderRow = {
 
 export type PricingRow = {
   id: string
-  serviceType: string
+  serviceType: ApiServiceType
   serviceName: string
+  /** Lowercase provider slug sent to the API (e.g. mtn, waec). */
+  provider: string
   providerName: string
   basePrice: number
   markupPercent: number

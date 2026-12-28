@@ -9,7 +9,7 @@ import { TransactionDetailDialog } from '@/components/admin/transaction-detail-d
 import { AdminTransactionsTable } from '@/components/tables/admin-transactions-table'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { mapApiTransactionToRow, txUiFilterToApiQuery } from '@/lib/admin/map-transaction'
-import { dayBoundsIso, todayDateInputValue } from '@/lib/admin/service-module'
+import { todayDateInputValue } from '@/lib/admin/service-module'
 import { useAdminTransactions, useExportTransactions } from '@/queries/admin'
 import type { AdminTransactionRow, TxStatus } from '@/types/admin'
 import { cn } from '@/lib/utils'
@@ -32,15 +32,20 @@ export function TransactionsWorkspaceView({
   const pathname = usePathname()
   const [selected, setSelected] = useState<AdminTransactionRow | null>(null)
   const [open, setOpen] = useState(false)
-  const [selectedDate, setSelectedDate] = useState('')
+  const [range, setRange] = useState<{ from: string; to: string }>({ from: '', to: '' })
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
 
+  /** API takes Lagos calendar days (YYYY-MM-DD), inclusive on both ends. */
   const dateRange = useMemo(() => {
-    if (!selectedDate.trim()) return undefined
-    return dayBoundsIso(selectedDate)
-  }, [selectedDate])
+    const from = range.from.trim()
+    const to = range.to.trim()
+    if (!from && !to) return undefined
+    if (from && !to) return { from, to: todayDateInputValue() }
+    if (!from && to) return { from: to, to }
+    return from <= to ? { from, to } : { from: to, to: from }
+  }, [range])
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(searchInput), 400)
@@ -49,7 +54,7 @@ export function TransactionsWorkspaceView({
 
   useEffect(() => {
     setPage(1)
-  }, [mode, debouncedSearch, selectedDate])
+  }, [mode, debouncedSearch, dateRange])
 
   const apiFilters = useMemo(() => (mode === 'all' ? {} : txUiFilterToApiQuery(mode)), [mode])
 
@@ -67,10 +72,11 @@ export function TransactionsWorkspaceView({
   const txQuery = useAdminTransactions(listQuery, true)
   const exportTx = useExportTransactions()
 
-  const rows = useMemo(
-    () => (txQuery.data?.transactions ?? []).map(mapApiTransactionToRow),
-    [txQuery.data?.transactions],
-  )
+  const rows = useMemo(() => {
+    const mapped = (txQuery.data?.transactions ?? []).map(mapApiTransactionToRow)
+    if (mode === 'all') return mapped
+    return mapped.filter((r) => r.status === mode)
+  }, [txQuery.data?.transactions, mode])
 
   const total = txQuery.data?.meta.total ?? 0
 
@@ -125,8 +131,8 @@ export function TransactionsWorkspaceView({
               filter="all"
               showStatusFilter={false}
               showDateFilter
-              dateValue={selectedDate}
-              onDateChange={setSelectedDate}
+              dateRange={range}
+              onDateRangeChange={setRange}
               maxDate={todayDateInputValue()}
               search={searchInput}
               onSearchChange={setSearchInput}

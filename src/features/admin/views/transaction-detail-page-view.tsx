@@ -19,6 +19,8 @@ const STATUS_BADGE: Record<TxStatus, string> = {
   Pending: 'bg-amber-50 text-amber-800 border-amber-200',
   Failed: 'bg-rose-50 text-rose-700 border-rose-200',
   Refunded: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Expired: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Cancelled: 'bg-zinc-100 text-zinc-700 border-zinc-200',
 }
 
 export function TransactionDetailPageView({ id }: { id: string }) {
@@ -83,9 +85,6 @@ export function TransactionDetailPageView({ id }: { id: string }) {
         <Card className="rounded-2xl border-zinc-200/80 bg-white shadow-sm lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-lg text-zinc-900">Transaction Details</CardTitle>
-            <CardDescription className="text-zinc-600">
-              From <code className="text-xs">GET /admin/transactions/:id</code>.
-            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div>

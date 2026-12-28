@@ -153,22 +153,22 @@ export default function Footer() {
                 </h4>
                 <ul className="space-y-3 sm:space-y-4 text-white text-sm sm:text-base lg:text-lg">
                   <li>
-                    <a href="#" className="hover:text-red-500 text-white transition">
+                    <a href="/terms" className="hover:text-red-500 text-white transition">
                       Terms of Service
                     </a>
                   </li>
                   <li>
-                    <a href="#" className="hover:text-red-500 text-white transition">
+                    <a href="/privacy" className="hover:text-red-500 text-white transition">
                       Privacy Policy
                     </a>
                   </li>
                   <li>
-                    <a href="#" className="hover:text-red-500 text-white transition">
+                    <a href="/terms" className="hover:text-red-500 text-white transition">
                       Refund Policy
                     </a>
                   </li>
                   <li>
-                    <a href="#" className="hover:text-red-500 text-white transition">
+                    <a href="/security" className="hover:text-red-500 text-white transition">
                       Security
                     </a>
                   </li>

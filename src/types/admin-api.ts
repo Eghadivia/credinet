@@ -10,6 +10,8 @@ export type ApiTxStatus =
   | 'RETRY'
   | 'REFUND_PENDING'
   | 'REFUNDED'
+  | 'EXPIRED'
+  | 'CANCELLED'
   | string
 
 /** Prisma `PaymentStatus` */
@@ -21,12 +23,41 @@ export type ApiServiceType =
   | 'DATA'
   | 'ELECTRICITY'
   | 'CABLE'
+  | 'EDUCATION'
   | 'DATA_BUNDLE'
   | string
 
 export type ApiTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'PENDING' | string
 
-export type ApiUserRole = 'ADMIN' | 'SUPER_ADMIN' | 'USER' | string
+export type ApiUserRole = 'ADMIN' | 'CREDINET_ADMIN' | 'EXEC_ADMIN' | 'SUPER_ADMIN' | 'USER' | string
+
+export type WalletTotalBalance = {
+  totalWalletBalance: number
+  currency: string
+  userCount: number
+}
+
+export type InvitableAdminRole = 'CREDINET_ADMIN' | 'EXEC_ADMIN'
+
+export type AdminInvitation = {
+  id: string
+  name: string
+  email: string
+  role: string
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED' | string
+  expiresAt: string
+  acceptedAt: string | null
+  createdAt: string
+  invitedBy?: { id: string; name: string; email: string }
+}
+
+export type CreateAdminInvitationBody = {
+  firstName: string
+  lastName: string
+  email: string
+  role: InvitableAdminRole
+  expiresInHours?: number
+}
 
 /** Mirrors Prisma `UserStatus` / Nest query + body enums */
 export type ApiUserStatus = 'ACTIVE' | 'SUSPENDED' | 'RESTRICTED'
@@ -213,6 +244,29 @@ export type ApiAdminNotification = {
   read?: boolean
 }
 
+export type WeeklyActivityDay = {
+  date: string
+  day: string
+  transactions: number
+  successful: number
+  failed: number
+  revenue: number
+  profit: number
+}
+
+export type WeeklyActivityResponse = {
+  timezone: string
+  week: {
+    startDate: string
+    endDate: string
+  }
+  trend?: {
+    transactionsChangePct: number | null
+    revenueChangePct: number | null
+  }
+  dailyActivity: WeeklyActivityDay[]
+}
+
 export type MonthlySalesDatum = {
   month: string
   airtime: number
@@ -247,7 +301,6 @@ export type AdminPricingListQuery = {
 
 export type UpdatePricingMarkupBody = {
   serviceType: ApiServiceType
+  provider: string
   markupPercent: number
-  /** Omit for service-wide markup (all providers under this type). */
-  provider?: string
 }

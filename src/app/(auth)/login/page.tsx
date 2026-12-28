@@ -1,14 +1,4 @@
-"use client";
-
-import dynamic from "next/dynamic";
-
-const LoginForm = dynamic(
-  () => import("@/features/auth/login/login").then((mod) => mod.LoginForm),
-  {
-    ssr: false, // IMPORTANT FIX
-    loading: () => <p className="text-lg text-center"></p>,
-  },
-);
+import { LoginForm } from "@/features/auth/login/login";
 
 export default function Page() {
   return (

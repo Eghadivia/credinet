@@ -37,3 +37,17 @@ export function useUpdateUserStatus() {
     },
   })
 }
+
+export function useDeleteUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => AdminApiService.deleteUser(userId),
+    onSuccess: () => {
+      toast.success('User deleted successfully')
+      qc.invalidateQueries({ queryKey: adminUsersQueryKeys.root })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete user')
+    },
+  })
+}

@@ -1,3 +1,4 @@
+import { formatLagosDate } from '@/lib/time/lagos'
 import type { AdminUserRow } from '@/types/admin'
 import type { ApiAdminUser, ApiUserStatus } from '@/types/admin-api'
 
@@ -25,9 +26,16 @@ export function mapUiStatusToApi(status: AdminUserRow['status']): ApiUserStatus 
 
 export function formatUserRegisteredAt(iso: string | undefined): string {
   if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  const formatted = formatLagosDate(iso)
+  return formatted === '—' ? iso : formatted
+}
+
+function capitalizeWords(str: string): string {
+  if (!str) return ''
+  return str
+    .split(/\s+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''))
+    .join(' ')
 }
 
 export function mapApiUserToRow(u: ApiAdminUser): AdminUserRow {
@@ -41,7 +49,8 @@ export function mapApiUserToRow(u: ApiAdminUser): AdminUserRow {
 
   const first = u.firstName ?? ''
   const last = u.lastName ?? ''
-  const fullName = `${first} ${last}`.trim() || u.email || id
+  const nameCandidate = `${first} ${last}`.trim()
+  const fullName = nameCandidate ? capitalizeWords(nameCandidate) : u.email || id
 
   return {
     id,

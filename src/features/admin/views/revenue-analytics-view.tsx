@@ -12,9 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAdminMonthlyRevenue } from '@/queries/admin'
+import { lagosYear } from '@/lib/time/lagos'
 
 export function RevenueAnalyticsView() {
-  const currentYear = new Date().getFullYear()
+  const currentYear = lagosYear()
   const [year, setYear] = useState(currentYear)
   const revenueQuery = useAdminMonthlyRevenue(year, true)
 

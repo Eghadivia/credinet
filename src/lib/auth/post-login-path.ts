@@ -63,6 +63,8 @@ export function isAdminPortalRole(role: string): boolean {
   const u = normalizeKey(role);
   return (
     u === "ADMIN" ||
+    u === "CREDINET_ADMIN" ||
+    u === "EXEC_ADMIN" ||
     u === "SUPER_ADMIN" ||
     u === "SUPERADMIN" ||
     u === "ROLE_SUPER_ADMIN" ||
@@ -74,6 +76,8 @@ export function normalizeAdminRbacRole(raw: string | undefined | null): AdminRol
   if (!raw) return null;
   const u = normalizeKey(raw);
   if (u === "SUPER_ADMIN" || u === "SUPERADMIN") return "super_admin";
+  if (u === "CREDINET_ADMIN") return "credinet_admin";
+  if (u === "EXEC_ADMIN") return "exec_admin";
   if (u === "ADMIN") return "admin";
   /** Prisma / Nest sometimes emit enum member names */
   if (u === "ROLE_SUPER_ADMIN" || u === "ROLE_SUPERADMIN") return "super_admin";

@@ -1,43 +1,91 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   InputOTP,
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import HomeHeader from "@/features/home/home-header";
+import Home2Header from "@/features/home-2/home-2-header";
 import { toast } from "sonner";
 import {
+  useResendOtp,
   useResendResetOtp,
   useVerifyOtp,
   useVerifyResetOtp,
 } from "@/queries/auth";
 import LoaderBtn from "@/components/global/loader-btn/loader-btn";
+import {
+  OTP_RESEND_COOLDOWN_SECONDS,
+  clearOtpCooldown,
+  getOtpCooldownRemaining,
+  startOtpCooldown,
+} from "@/lib/otp-cooldown";
+import { getPostLoginPath, syncAdminRbacStorage } from "@/lib/auth/post-login-path";
+
+function getRemainingSecondsFromError(message?: string) {
+  if (!message) return null;
+  const match = message.match(/wait\s+(\d+)\s*s/i);
+  if (!match) return null;
+  const seconds = Number(match[1]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
 
 export default function VerifyOtpForm() {
   const [otp, setOtp] = useState("");
   const router = useRouter();
   const searchParams = useSearchParams();
-  const email = searchParams.get("email");
+  const email = searchParams.get("email")?.trim().toLowerCase() ?? null;
   const type = searchParams.get("type");
+  const shouldAutoResend = searchParams.get("resend") === "1";
+  const isResetFlow = type === "reset";
+  const isAdminInvite = type === "admin";
+  const cooldownType = isResetFlow ? "reset" : "register";
   const verifyOtpMutation = useVerifyOtp();
   const verifyResetOtpMutation = useVerifyResetOtp();
-  const [timer, setTimer] = useState(60);
-  const resendMutation = useResendResetOtp();
+  const [timer, setTimer] = useState(0);
+  const resendOtpMutation = useResendOtp();
+  const resendResetOtpMutation = useResendResetOtp();
+  const resendMutation = isResetFlow ? resendResetOtpMutation : resendOtpMutation;
+  const autoResendAttempted = useRef(false);
+
+  const applyCooldown = (seconds: number) => {
+    if (!email) {
+      setTimer(Math.max(0, seconds));
+      return;
+    }
+    startOtpCooldown(email, cooldownType, seconds);
+    setTimer(getOtpCooldownRemaining(email, cooldownType));
+  };
+
+  // Restore remaining cooldown after refresh / remount.
+  useEffect(() => {
+    if (!email) {
+      setTimer(0);
+      return;
+    }
+
+    const remaining = getOtpCooldownRemaining(email, cooldownType);
+    setTimer(remaining);
+  }, [email, cooldownType]);
 
   useEffect(() => {
     if (timer <= 0) return;
 
-    const interval = setInterval(() => {
-      setTimer((prev) => prev - 1);
+    const timeout = setTimeout(() => {
+      if (!email) {
+        setTimer((prev) => (prev <= 1 ? 0 : prev - 1));
+        return;
+      }
+
+      const remaining = getOtpCooldownRemaining(email, cooldownType);
+      setTimer(remaining);
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [timer]);
+    return () => clearTimeout(timeout);
+  }, [timer, email, cooldownType]);
 
   const handleResend = async () => {
     if (!email) return;
@@ -45,49 +93,122 @@ export default function VerifyOtpForm() {
     try {
       const res = await resendMutation.mutateAsync({ email });
 
+      toast.dismiss();
       toast.success(res.message || "OTP resent");
-
-      setTimer(120); // reset countdown
+      setOtp("");
+      applyCooldown(OTP_RESEND_COOLDOWN_SECONDS);
     } catch (error: any) {
       const message =
         error?.response?.data?.message ||
         error?.message ||
         "Failed to resend OTP";
 
+      const remaining = getRemainingSecondsFromError(message);
+      if (remaining) {
+        applyCooldown(remaining);
+      }
+
+      toast.dismiss();
       toast.error(message);
     }
   };
+
+  useEffect(() => {
+    if (!shouldAutoResend || !email || autoResendAttempted.current) return;
+
+    autoResendAttempted.current = true;
+
+    void (async () => {
+      try {
+        const res = isResetFlow
+          ? await resendResetOtpMutation.mutateAsync({ email })
+          : await resendOtpMutation.mutateAsync({ email });
+        toast.dismiss();
+        toast.success(res.message || "OTP resent");
+        setOtp("");
+        applyCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      } catch (error: any) {
+        const message =
+          error?.response?.data?.message ||
+          error?.message ||
+          "Failed to resend OTP";
+
+        const remaining = getRemainingSecondsFromError(message);
+        if (remaining) {
+          applyCooldown(remaining);
+        }
+
+        toast.dismiss();
+        toast.error(message);
+      } finally {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("resend");
+        const next = params.toString();
+        router.replace(next ? `/verify-otp?${next}` : "/verify-otp");
+      }
+    })();
+    // Intentionally run once on mount when redirected from unverified login.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldAutoResend, email, isResetFlow]);
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!email) {
+      toast.dismiss();
       toast.error("Email is missing");
+      return;
+    }
+
+    const cleanOtp = otp.trim();
+    if (!cleanOtp) {
+      toast.dismiss();
+      toast.error("Enter OTP");
+      return;
+    }
+
+    if (cleanOtp.length < 6) {
+      toast.dismiss();
+      toast.error("Please enter complete 6-digit OTP");
       return;
     }
 
     try {
       let res;
 
-      if (type === "reset") {
+      if (isResetFlow) {
         res = await verifyResetOtpMutation.mutateAsync({
           email: email,
-          code: otp,
+          code: cleanOtp,
         });
 
+        toast.dismiss();
         toast.success(res.message || "OTP verified");
+        clearOtpCooldown(email, cooldownType);
 
-        router.push(`/reset-password?email=${email}`);
+        router.push(`/reset-password?email=${encodeURIComponent(email)}`);
       } else {
-        // REGISTER FLOW
         res = await verifyOtpMutation.mutateAsync({
           email,
-          code: otp,
+          code: cleanOtp,
         });
 
+        toast.dismiss();
         toast.success(res.message || "Account verified");
+        clearOtpCooldown(email, cooldownType);
 
-        router.push("/dashboard");
+        const dest = getPostLoginPath(res.role, res.accessToken);
+        if (isAdminInvite || dest === "/admin") {
+          if (!res.accessToken) {
+            toast.error("Verification did not create an admin session. Enter the code again.");
+            return;
+          }
+          syncAdminRbacStorage("/admin", res.role, res.accessToken);
+          window.location.replace("/admin");
+          return;
+        }
+
+        window.location.replace("/dashboard");
       }
     } catch (error: any) {
       const message =
@@ -95,17 +216,18 @@ export default function VerifyOtpForm() {
         error?.message ||
         "OTP verification failed";
 
+      toast.dismiss();
       toast.error(message);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#fbfbfb] flex flex-col">
-      <HomeHeader />
+    <div className="u-page relative overflow-hidden flex flex-col">
+      <Home2Header />
 
-      <div className="relative flex-1 flex items-center justify-center p-4">
-        <div className="pointer-events-none absolute left-1/2 top-8 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#ffebe9] blur-3xl" />
-        <Card className="relative w-full max-w-md shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] rounded-[32px] bg-white/90">
+      <div className="relative overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] flex items-center justify-center min-h-[calc(100dvh-80px)]">
+        <div className="u-page-orbs" aria-hidden />
+        <Card className="u-card u-anim-fade-up relative w-full max-w-md shadow-[0_24px_70px_rgba(23,23,23,0.08)] border-[#f0eeee] rounded-[32px] bg-white/90">
           <CardContent className="p-8">
             <form onSubmit={handleVerify} className="space-y-6">
               <div>
@@ -116,13 +238,15 @@ export default function VerifyOtpForm() {
 
                 <p className="text-sm text-[#77777c] mt-2">
                   Enter the 6-digit OTP sent to your email.
-                  {/* We've sent a 6-digit code to your registered mobile number +234 (555) 000-0000. Please enter it below to activate your account. */}
                 </p>
               </div>
 
-              {/* OTP INPUT */}
               <div className="flex justify-start">
-                <InputOTP maxLength={6} value={otp} onChange={setOtp}>
+                <InputOTP
+                  maxLength={6}
+                  value={otp}
+                  onChange={(val) => setOtp(val.replace(/\D/g, ""))}
+                >
                   <InputOTPGroup className="flex gap-2">
                     {[0, 1, 2, 3, 4, 5].map((i) => (
                       <InputOTPSlot
@@ -135,7 +259,6 @@ export default function VerifyOtpForm() {
                 </InputOTP>
               </div>
 
-              {/* SUBMIT */}
               <LoaderBtn
                 type="submit"
                 className="w-full rounded-full h-12 text-base font-black cursor-pointer bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95"
@@ -151,7 +274,6 @@ export default function VerifyOtpForm() {
                 Verify
               </LoaderBtn>
 
-              {/* RESEND */}
               <p className="text-xs text-muted-foreground uppercase tracking-wide">
                 Didn't receive the code?{" "}
                 {timer > 0 ? (

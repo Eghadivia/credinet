@@ -1,19 +1,10 @@
 "use client";
 
-
-import dynamic from "next/dynamic";
-
-const Dashboard = dynamic(
-  () => import("@/features/dashboard/dashboard").then((mod) => mod.Dashboard),
-  {
-    ssr: false,
-    loading: () => <p className="text-lg text-center"></p>,
-  },
-);
+import { Dashboard } from "@/features/dashboard/dashboard";
 
 export default function Page() {
   return (
-    <main className="w-full min-h-[calc(100vh-64px)] h-full">
+    <main className="w-full min-h-[calc(100vh-64px)] bg-[radial-gradient(circle_at_top_left,rgba(212,240,255,0.95),rgba(232,235,255,0.95)_42%,rgba(223,247,246,0.9)_100%)] h-full">
       <Dashboard />
     </main>
   );

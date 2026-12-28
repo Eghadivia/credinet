@@ -1,7 +1,11 @@
 import authApi from "@/lib/api/instance/authApi";
 import requestData from "@/lib/api/request-data";
+import { getStoredRefreshToken, persistClientAuthSession } from "@/lib/auth/clear-client-session";
 import { extractAccessTokenFromLoginPayload } from "@/lib/auth/extract-login-token";
+import { extractAuthTokenMeta } from "@/lib/auth/extract-token-meta";
+import { normalizeEmail } from "@/lib/auth/normalize-email";
 import { extractLoginRoleFromApiData } from "@/lib/auth/post-login-path";
+import { scheduleAccessTokenRefresh } from "@/lib/auth/schedule-access-token-refresh";
 import {
   RegisterFormData,
   SignInFormData,
@@ -12,12 +16,24 @@ export const AuthService = {
   // LOGIN
   async signIn(
     values: SignInFormData
-  ): Promise<{ message: string; accessToken?: string; role?: string }> {
+  ): Promise<{
+    message: string;
+    accessToken?: string;
+    refreshToken?: string;
+    role?: string;
+    accessTokenCreatedAt?: string;
+    accessTokenExpiresAt?: string;
+    refreshTokenCreatedAt?: string;
+    refreshTokenExpiresAt?: string;
+  }> {
     const response = await requestData<SignInFormData, any>(
       authApi,
       "post",
       "/auth/login",
-      values
+      {
+        ...values,
+        emailOrPhone: normalizeEmail(values.emailOrPhone),
+      }
     );
 
     if (!response?.success) {
@@ -34,15 +50,25 @@ export const AuthService = {
       extractAccessTokenFromLoginPayload(nested) ||
       extractAccessTokenFromLoginPayload(root);
 
+    const refreshToken =
+      (typeof root.refreshToken === "string" && root.refreshToken.trim()) ||
+      (typeof (nested as any)?.refreshToken === "string" &&
+        (nested as any).refreshToken.trim()) ||
+      undefined;
+
     const role =
       (typeof root.role === "string" && root.role.trim()) ||
       extractLoginRoleFromApiData(nested) ||
       extractLoginRoleFromApiData(root);
 
+    const tokenMeta = extractAuthTokenMeta(root) ?? extractAuthTokenMeta(nested);
+
     return {
       message: String(response.message ?? "Login successful"),
       accessToken,
+      refreshToken,
       role,
+      ...tokenMeta,
     };
   },
 
@@ -52,7 +78,10 @@ export const AuthService = {
       authApi,
       "post",
       "/auth/register",
-      values
+      {
+        ...values,
+        email: normalizeEmail(values.email),
+      }
     );
     const data = response?.data ?? response;
 
@@ -66,19 +95,50 @@ export const AuthService = {
   async verifyOtp(email: string, code: string) {
     const response = await requestData<
       { email: string; code: string },
-      { success: boolean; message: string }
+      any
     >(authApi, "post", "/auth/verify-otp", {
-      email,
+      email: normalizeEmail(email),
       code,
     });
 
     const data = response?.data ?? response;
 
-    if (!data?.success) {
-      throw new Error(data?.message || "OTP verification failed");
+    if (!data?.success && response?.success === false) {
+      throw new Error(data?.message || response?.message || "OTP verification failed");
     }
 
-    return { message: response.message! };
+    const root = response as unknown as Record<string, unknown>;
+    const accessToken =
+      (typeof root.accessToken === "string" && root.accessToken.trim()) ||
+      extractAccessTokenFromLoginPayload(data) ||
+      extractAccessTokenFromLoginPayload(root);
+
+    const refreshToken =
+      (typeof root.refreshToken === "string" && root.refreshToken.trim()) ||
+      (typeof data?.refreshToken === "string" && data.refreshToken.trim()) ||
+      undefined;
+
+    const tokenMeta = extractAuthTokenMeta(root) ?? extractAuthTokenMeta(data);
+
+    if (accessToken) {
+      persistClientAuthSession(accessToken, tokenMeta, refreshToken, {
+        resetActivity: true,
+      });
+      scheduleAccessTokenRefresh(tokenMeta);
+    }
+
+    const role =
+      (typeof root.role === "string" && root.role) ||
+      (typeof data?.role === "string" && data.role) ||
+      undefined;
+
+    return {
+      message: String(response?.message || data?.message || "Account verified"),
+      accessToken,
+      refreshToken,
+      role,
+      ...tokenMeta,
+    };
   },
 
   // FORGOT PASSWORD
@@ -87,7 +147,7 @@ export const AuthService = {
       { emailOrPhone: string },
       { message: string }
     >(authApi, "post", "/auth/forgot-password", {
-      emailOrPhone,
+      emailOrPhone: normalizeEmail(emailOrPhone),
     });
 
     if (!response.success) {
@@ -105,7 +165,7 @@ export const AuthService = {
       { email: string; code: string },
       { message: string }
     >(authApi, "post", "/auth/verify-reset-otp", {
-      email,
+      email: normalizeEmail(email),
       code,
     });
     if (!response.success) {
@@ -123,7 +183,7 @@ export const AuthService = {
       { email: string; newPassword: string },
       { message: string }
     >(authApi, "post", "/auth/reset-password", {
-      email,
+      email: normalizeEmail(email),
       newPassword,
     });
 
@@ -170,6 +230,20 @@ export const AuthService = {
     return response.data;
   },
 
+  /** Permanently deletes the logged-in customer's account. */
+  async deleteAccount(password: string): Promise<{ message: string }> {
+    const response = await requestData<
+      { password: string },
+      { message: string }
+    >(authApi, "post", "/auth/delete-account", { password });
+
+    if (!response.success) {
+      throw new Error(response.message || "Could not delete your account");
+    }
+
+    return { message: response.message! };
+  },
+
   async logout(): Promise<{ message: string }> {
     const response = await requestData<null, { message: string }>(
       authApi,
@@ -184,18 +258,61 @@ export const AuthService = {
     return { message: response.message! };
   },
 
-  async refresh(): Promise<{ accessToken: string }> {
-    const response = await requestData<null, { accessToken: string }>(
+  async refresh(): Promise<{
+    accessToken: string;
+    refreshToken?: string;
+    accessTokenCreatedAt?: string;
+    accessTokenExpiresAt?: string;
+    refreshTokenCreatedAt?: string;
+    refreshTokenExpiresAt?: string;
+  }> {
+    const storedRefreshToken = getStoredRefreshToken();
+    const response = await requestData<{ refreshToken?: string }, any>(
       authApi,
       "post",
-      "/auth/refresh"
+      "/auth/refresh",
+      { refreshToken: storedRefreshToken || undefined },
+      { silent: true }
     );
 
-    if (!response.data) {
-      throw new Error("Logout failed");
+    const accessToken = extractAccessTokenFromLoginPayload(response);
+    const tokenMeta = extractAuthTokenMeta(response);
+    const root = response as unknown as Record<string, unknown>;
+    const newRefreshToken =
+      (typeof root?.refreshToken === "string" && root.refreshToken.trim()) ||
+      storedRefreshToken ||
+      undefined;
+
+    if (!accessToken) {
+      throw new Error("Refresh response missing access token");
     }
 
-    return response.data;
+    persistClientAuthSession(accessToken, tokenMeta, newRefreshToken);
+    scheduleAccessTokenRefresh(tokenMeta);
+
+    return {
+      accessToken,
+      refreshToken: newRefreshToken,
+      ...tokenMeta,
+    };
+  },
+
+  // RESEND REGISTRATION OTP
+  async resendOtp(email: string): Promise<{ message: string }> {
+    const response = await requestData<{ email: string }, { message: string }>(
+      authApi,
+      "post",
+      "/auth/resend-otp",
+      {
+        email: normalizeEmail(email),
+      }
+    );
+
+    if (!response.success) {
+      throw new Error(response.message || "Resend OTP failed");
+    }
+
+    return { message: response.message! };
   },
 
   // RESEND RESET OTP
@@ -205,7 +322,7 @@ export const AuthService = {
       "post",
       "/auth/resend-reset-otp",
       {
-        email,
+        email: normalizeEmail(email),
       }
     );
 

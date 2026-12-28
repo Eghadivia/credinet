@@ -19,6 +19,7 @@ export function moduleToPricingServiceType(
   if (module === 'databundle') return 'DATA'
   if (module === 'electricity') return 'ELECTRICITY'
   if (module === 'cable') return 'CABLE'
+  if (module === 'education') return 'EDUCATION'
   return undefined
 }
 
@@ -48,10 +49,15 @@ export function mapApiPricingToRow(entry: ApiPricingEntry, idx: number): Pricing
     finalPrice = Math.round(basePrice * (1 + markupPercent / 100))
   }
 
+  const providerSlug = String(entry.provider ?? providerName)
+    .trim()
+    .toLowerCase()
+
   return {
-    id: serviceType,
+    id: `${serviceType}-${providerSlug}`,
     serviceType,
     serviceName: mapApiServiceTypeToLabel(serviceType),
+    provider: providerSlug,
     providerName,
     basePrice,
     markupPercent,
@@ -84,7 +90,7 @@ export function collapsePricingByServiceType(entries: ApiPricingEntry[]): Pricin
     const serviceLevel = group.find((e) => !hasProvider(e))
     const picked = serviceLevel ?? group[0]
     const row = mapApiPricingToRow(picked, idx)
-    return { ...row, id: serviceType, serviceType, providerName: '' }
+    return { ...row, id: serviceType, serviceType, provider: '', providerName: '' }
   })
 }
 
@@ -95,5 +101,6 @@ export function pricingRowMatchesModule(module: ServiceManagementModule, row: Pr
   if (module === 'databundle') return st === 'DATA' || st === 'DATA_BUNDLE'
   if (module === 'electricity') return st === 'ELECTRICITY'
   if (module === 'cable') return st === 'CABLE'
+  if (module === 'education') return st === 'EDUCATION'
   return true
 }

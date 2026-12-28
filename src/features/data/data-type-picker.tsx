@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataTypeOption } from "@/types/data.type";
 import { cn } from "@/lib/utils";
+import { CN } from "@/features/dashboard-nav/dashboard-nav";
 
 export default function DataTypePicker({
   providerName,
@@ -21,14 +22,17 @@ export default function DataTypePicker({
   onSelect: (dataType: DataTypeOption) => void;
 }) {
   return (
-    <div className="mt-8 rounded-[28px] border border-[#f0eeee] bg-white p-6 shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-      <p className="mb-3 text-xs font-black uppercase tracking-[0.22em] text-[#ff5a57]">
+    <div className="mt-6 overflow-hidden rounded-[20px] border border-[#ECEEF3] bg-white p-6 shadow-[0_8px_24px_rgba(17,17,17,0.05)]">
+      <p
+        className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em]"
+        style={{ color: CN.welcomeRed }}
+      >
         Bundle Category
       </p>
-      <h2 className="text-2xl font-black tracking-[-0.03em] text-[#171717] mb-2">
+      <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">
         Select Data Type
       </h2>
-      <p className="text-base text-[#77777c] mb-6 max-w-2xl">
+      <p className="mt-1.5 mb-5 max-w-2xl text-[14px] text-[#6B7280]">
         Choose a data category for {providerName}, then pick your bundle.
       </p>
 
@@ -53,11 +57,12 @@ export default function DataTypePicker({
                 variant="outline"
                 onClick={() => onSelect(item)}
                 className={cn(
-                  "rounded-full px-5 py-2 h-11 text-sm font-black border transition",
+                  "h-11 rounded-full border px-5 py-2 text-sm font-semibold transition",
                   isSelected
-                    ? "border-[#f45ca0] bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] text-white hover:text-white"
-                    : "border-[#f0eeee] bg-white text-[#55555d] hover:border-[#f45ca0]",
+                    ? "border-transparent text-white hover:text-white"
+                    : "border-[#ECEEF3] bg-white text-[#55555d] hover:border-[#F85E5E]",
                 )}
+                style={isSelected ? { background: CN.gradient } : undefined}
               >
                 {item.label}
               </Button>

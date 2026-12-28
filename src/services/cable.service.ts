@@ -1,6 +1,17 @@
 import axiosInstance from "@/lib/api/axios-instance";
+import axios from "axios";
+import { withPaymentCallback } from "@/lib/payments/payment-return";
 
 /* ---------------- TYPES ---------------- */
+
+export type CableProviderDto = {
+  service_id?: string | number;
+  serviceId?: string | number;
+  tv_name?: string;
+  name?: string;
+  network_name?: string;
+  provider?: string;
+};
 
 export type CablePlanDto = {
   code: string;
@@ -15,9 +26,16 @@ export type CablePlansResponse = {
   data: CablePlanDto[];
 };
 
+type CatalogResponse<T> = {
+  status: string | number;
+  description?: string;
+  data: T[];
+};
+
 export type ValidateCablePayload = {
   provider: string;
   smartcardNumber: string;
+  serviceId?: string;
 };
 
 export type ValidateCableResponse = {
@@ -37,16 +55,52 @@ export type ValidateCableResponse = {
   plans?: CablePlanDto[];
 };
 
+function isSuccessStatus(status: string | number | undefined): boolean {
+  return status === "200" || status === "2000" || status === 200;
+}
+
+function mapAxiosError(err: unknown, fallback: string): Error {
+  if (axios.isAxiosError(err)) {
+    const serverMessage =
+      (err.response?.data as any)?.message ||
+      (err.response?.data as any)?.error ||
+      (err.response?.data as any)?.description;
+    if (typeof serverMessage === "string" && serverMessage.trim()) {
+      return new Error(serverMessage);
+    }
+  }
+  return err instanceof Error ? err : new Error(fallback);
+}
+
+/* ---------------- PROVIDERS (VTUGate fetchservices tv) ---------------- */
+
+/** GET /cable/providers */
+export async function fetchCableProviders(): Promise<CableProviderDto[]> {
+  try {
+    const { data } =
+      await axiosInstance.get<CatalogResponse<CableProviderDto>>(
+        "/cable/providers",
+      );
+
+    if (!isSuccessStatus(data.status) || !Array.isArray(data.data)) {
+      throw new Error(data.description || "Failed to load cable providers");
+    }
+
+    return data.data;
+  } catch (err) {
+    throw mapAxiosError(err, "Failed to load cable providers");
+  }
+}
+
 /* ---------------- FETCH PLANS ---------------- */
 
 export async function fetchCablePlans(provider: string) {
-  if (!provider) return { data: [] }; // ✅ prevent undefined
+  if (!provider) return { data: [] };
 
   const res = await axiosInstance.get<CablePlansResponse>(
     `/cable/billers/${provider}`,
   );
 
-  // ✅ ALWAYS return something
   return res?.data ?? { data: [] };
 }
 
@@ -62,6 +116,7 @@ export async function validateCable(
 
   return data;
 }
+
 /* ---------------- INITIATE PAYMENT ---------------- */
 
 export type InitiateCablePayload = {
@@ -69,11 +124,14 @@ export type InitiateCablePayload = {
   smartcardNumber: string;
   amount: number;
   productCode: string;
+  serviceId?: string;
 };
+
 export type InitiateCableResponse = {
   message: string;
-  authorization_url: string;
   reference: string;
+  status?: string;
+  authorization_url?: string;
 };
 
 export async function initiateCablePayment(
@@ -81,11 +139,11 @@ export async function initiateCablePayment(
 ): Promise<InitiateCableResponse> {
   const { data } = await axiosInstance.post<InitiateCableResponse>(
     "/cable",
-    payload,
+    withPaymentCallback(payload),
   );
 
-  if (!data?.authorization_url) {
-    throw new Error(data?.message || "Cable payment initialization failed");
+  if (!data?.reference) {
+    throw new Error(data?.message || "Cable purchase failed");
   }
 
   return data;

@@ -11,7 +11,7 @@ import { AdminUsersTable } from '@/components/tables/admin-users-table'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAdminRbac } from '@/context/admin-rbac-provider'
 import { mapApiUserToRow, tabModeToApiStatus } from '@/lib/admin/map-admin-user'
-import { useAdminUserStats, useAdminUsers, useUpdateUserStatus } from '@/queries/admin-users'
+import { useAdminUserStats, useAdminUsers, useDeleteUser, useUpdateUserStatus } from '@/queries/admin-users'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 10
@@ -62,6 +62,7 @@ export function UsersWorkspaceView({
   const statsQuery = useAdminUserStats(canSeeUsers)
   const usersQuery = useAdminUsers(listQuery, canSeeUsers)
   const updateStatus = useUpdateUserStatus()
+  const deleteUser = useDeleteUser()
 
   const title =
     mode === 'all'
@@ -173,6 +174,9 @@ export function UsersWorkspaceView({
               statusBusyId={updateStatus.isPending ? updateStatus.variables?.userId ?? null : null}
               onStatusChange={(userId, status) => {
                 updateStatus.mutate({ userId, status })
+              }}
+              onDeleteUser={(userId) => {
+                deleteUser.mutate(userId)
               }}
             />
           )}

@@ -19,6 +19,8 @@ const STATUS_BADGE: Record<AdminTransactionRow['status'], string> = {
   Pending: 'bg-amber-50 text-amber-800 border-amber-200',
   Failed: 'bg-rose-50 text-rose-700 border-rose-200',
   Refunded: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Expired: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  Cancelled: 'bg-zinc-100 text-zinc-700 border-zinc-200',
 }
 
 export function TransactionDetailDialog({
@@ -81,13 +83,16 @@ export function TransactionDetailDialog({
               <p className="text-zinc-500">Provider Response</p>
               <p className="font-medium text-zinc-900">{row.providerResponse ?? 'No response available'}</p>
             </div>
+            {row.failureReason && (
+              <div className="col-span-2 rounded-xl border border-red-200 bg-red-50 p-3">
+                <p className="text-xs font-bold uppercase text-red-600">Failure / Refund Reason</p>
+                <p className="mt-0.5 text-sm font-medium text-red-900">{row.failureReason}</p>
+              </div>
+            )}
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between sm:gap-4">
-          <Button variant="outline" className="rounded-xl px-5" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
+        <DialogFooter className="flex justify-end pt-2">
           <Button
             type="button"
             className="primary_bg rounded-xl px-6 py-2.5 text-white shadow-sm hover:bg-red-600"

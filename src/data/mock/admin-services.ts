@@ -52,6 +52,7 @@ export const pricingMarkupRows: PricingRow[] = [
     basePrice: 1000,
     markupPercent: 2.5,
     finalPrice: 1025,
+    provider: ''
   },
   {
     id: 'PRC-2',
@@ -61,6 +62,7 @@ export const pricingMarkupRows: PricingRow[] = [
     basePrice: 3500,
     markupPercent: 3,
     finalPrice: 3605,
+    provider: ''
   },
   {
     id: 'PRC-3',
@@ -70,6 +72,7 @@ export const pricingMarkupRows: PricingRow[] = [
     basePrice: 20000,
     markupPercent: 1.8,
     finalPrice: 20360,
+    provider: ''
   },
   {
     id: 'PRC-4',
@@ -79,5 +82,6 @@ export const pricingMarkupRows: PricingRow[] = [
     basePrice: 24500,
     markupPercent: 2.2,
     finalPrice: 25039,
+    provider: ''
   },
 ]

@@ -1,17 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Info } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ArrowRight, Info } from "lucide-react";
 import Image from "next/image";
 import { NetworkProvider } from "@/types/airtime";
 import { useDataPlans } from "@/queries/data";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataPlanCardSkeleton } from "./skelton-card-loading/skelton-card-loading";
 import { DataPlanDto, SelectedDataPlan } from "@/types/data.type";
-
-/* ---------------- HELPERS ---------------- */
+import { CN } from "@/features/dashboard-nav/dashboard-nav";
+import PaymentStepBanner from "@/features/payments/payment-step-banner";
 
 function extractSize(text: string) {
   const match = text.match(/(\d+(\.\d+)?\s?(GB|MB|TB))/i);
@@ -20,20 +18,53 @@ function extractSize(text: string) {
 
 function extractValidity(text: string) {
   const lower = text.toLowerCase();
-
   if (lower.includes("daily")) return "1 Day";
   if (lower.includes("weekly")) return "7 Days";
   if (lower.includes("monthly")) return "30 Days";
-
   const match = text.match(/(\d+)[-\s]?(day|days|month|months)/i);
   if (match) return match[0];
-
   return "N/A";
 }
 
-
-
-/* ---------------- COMPONENT ---------------- */
+function ProviderBar({
+  provider,
+  onChange,
+}: {
+  provider: NetworkProvider;
+  onChange: () => void;
+}) {
+  return (
+    <div className="mb-5 flex w-full items-center justify-between gap-4 rounded-[20px] border border-[#ECEEF3] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(17,17,17,0.05)]">
+      <div className="flex min-w-0 items-center gap-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F0F0F4] bg-[#FAFAFA]">
+          <Image
+            src={provider.logo}
+            alt={provider.name}
+            width={36}
+            height={36}
+            className="h-9 w-9 object-contain"
+          />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9CA3AF]">
+            Network Provider
+          </p>
+          <p className="truncate text-[16px] font-bold tracking-[-0.01em] text-[#111111]">
+            {provider.name}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onChange}
+        className="shrink-0 text-[14px] font-semibold transition hover:opacity-80"
+        style={{ color: CN.coral }}
+      >
+        Change
+      </button>
+    </div>
+  );
+}
 
 export default function SelectDataBundle({
   selectedProvider,
@@ -56,213 +87,157 @@ export default function SelectDataBundle({
     serviceId,
     plansEnabled,
   );
-
-  // ✅ store FULL object
   const [selectedPlan, setSelectedPlan] = useState<DataPlanDto | null>(null);
-
   const formatPrice = (price: number) => `₦${price.toLocaleString()}`;
-
-  /* ---------------- LOADING ---------------- */
-
- if (isLoading) {
-  return (
-    <div className="w-full">
-      <div className="w-full overflow-hidden rounded-[32px] border border-[#f0eeee] bg-white shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-        {/* Header skeleton */}
-        <div className="bg-[#fff8fb] px-5 py-4 flex items-center justify-between border-b border-[#f0eeee]">
-          <div className="flex items-center gap-3">
-            <Skeleton className="w-10 h-10 rounded-xl" />
-            <div>
-              <Skeleton className="h-3 w-28 mb-2" />
-              <Skeleton className="h-4 w-32" />
-            </div>
-          </div>
-          <Skeleton className="h-4 w-16" />
-        </div>
-
-        <div className="p-6">
-          {/* Title */}
-          <Skeleton className="h-8 w-64 mb-3" />
-          <Skeleton className="h-4 w-80 mb-6" />
-
-          {/* Cards grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <DataPlanCardSkeleton key={i} />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-  /* ---------------- HELPER: GET CORRECT VALUE ---------------- */
 
   const getPlanValue = (plan: DataPlanDto) => {
     const provider = selectedProvider.name.toLowerCase();
-
     if (provider.includes("mtn")) return plan.tarrifTypeId;
     if (provider.includes("airtel")) return plan.planId;
     if (provider.includes("glo")) return plan.planId;
     if (provider.includes("9mobile")) return String(plan.id);
-
     return null;
   };
 
- 
+  const subtitle = dataTypeLabel
+    ? `Choose a ${dataTypeLabel} bundle to proceed with data purchase.`
+    : "Choose a DG bundle to proceed with data purchase.";
+
+  if (isLoading) {
+    return (
+      <div className="w-full">
+        <PaymentStepBanner
+          eyebrow="Data Plans"
+          title="Select Data Bundle"
+          subtitle={subtitle}
+        />
+        <div className="mb-5 flex items-center gap-4 rounded-[20px] border border-[#ECEEF3] bg-white px-5 py-4">
+          <Skeleton className="h-14 w-14 rounded-full" />
+          <div className="flex-1">
+            <Skeleton className="mb-2 h-3 w-28" />
+            <Skeleton className="h-4 w-36" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <DataPlanCardSkeleton key={i} />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full">
-      <div className="w-full overflow-hidden rounded-4xl border border-[#f0eeee] bg-white shadow-[0_18px_50px_rgba(23,23,23,0.04)]">
-        {/* -------- Provider Header -------- */}
-        <div className="bg-[#fff8fb] px-5 py-4 flex items-center justify-between border-b border-[#f0eeee]">
-          <div className="flex items-center gap-3">
-            <div className="bg-white w-10 h-10 flex items-center justify-center rounded-xl">
-              <Image
-                src={"/network-logo.png"}
-                alt={selectedProvider.name}
-                width={20}
-                height={19}
-                className="object-contain"
-              />
-            </div>
-            <div>
-              <p className="text-[10.5px] font-black tracking-[0.14em] text-[#9b95a3] uppercase">
-                Network Provider
-              </p>
-              <p className="font-black text-[#171717] text-base">
-                {selectedProvider.name}
-              </p>
-            </div>
-          </div>
+      <PaymentStepBanner
+        eyebrow="Data Plans"
+        title="Select Data Bundle"
+        subtitle={subtitle}
+      />
 
-          <button
-            onClick={onChangeProvider}
-            className="text-[#f45ca0] text-sm font-black hover:text-[#ee1c25]"
-          >
-            Change
-          </button>
-        </div>
+      <ProviderBar provider={selectedProvider} onChange={onChangeProvider} />
 
-        <main className="p-6">
-          {/* -------- Title -------- */}
-          <div className="mb-6">
-            <p className="mb-3 text-xs font-black uppercase tracking-[0.28em] text-[#ff5a57]">
-              Data Plans
-            </p>
-            <h1 className="text-3xl font-black tracking-[-0.04em] text-[#171717] sm:text-4xl mb-2">
-              Select Data Bundle
-            </h1>
-            <p className="text-base text-[#77777c] mt-3">
-              {dataTypeLabel
-                ? `Choose a ${dataTypeLabel} bundle to proceed with data purchase.`
-                : "Choose a bundle to proceed with data purchase."}
-            </p>
-          </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {plans.map((plan) => {
+          const isSelected = String(selectedPlan?.id) === String(plan.id);
+          const name = `${selectedProvider.name} Data Plan`;
+          const size = extractSize(plan.name);
+          const validity = extractValidity(
+            `${plan.name} ${plan.description || ""}`,
+          );
+          const price = Number(plan.price);
 
-          {/* -------- Plans Grid -------- */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">
-            {plans.map((plan) => {
-              const isSelected = String(selectedPlan?.id) === String(plan.id);
+          return (
+            <div
+              key={plan.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedPlan(plan)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedPlan(plan);
+                }
+              }}
+              className={[
+                "group relative flex cursor-pointer flex-col rounded-[20px] border bg-white p-5 text-left shadow-[0_8px_24px_rgba(17,17,17,0.05)] transition hover:-translate-y-0.5 hover:border-[#F85E5E] hover:shadow-[0_14px_32px_rgba(17,17,17,0.08)]",
+                isSelected
+                  ? "border-[#F85E5E] shadow-[0_12px_28px_rgba(248,94,94,0.12)]"
+                  : "border-[#ECEEF3]",
+              ].join(" ")}
+            >
+              {isSelected ? (
+                <div
+                  aria-hidden
+                  className="absolute inset-x-0 top-0 h-1 rounded-t-[20px]"
+                  style={{ background: CN.gradient }}
+                />
+              ) : null}
 
-              const name = `${selectedProvider.name} Data Plan`;
-              const size = extractSize(plan.name);
-              const validity = extractValidity(
-                plan.name + " " + (plan.description || ""),
-              );
-              const price = Number(plan.price);
-
-              return (
-                <Card
-                  key={plan.id}
-                  onClick={() => setSelectedPlan(plan)}
-                  className={`relative overflow-hidden rounded-3xl p-6 cursor-pointer transition-all border bg-white ${
-                    isSelected
-                      ? "border-[#f45ca0] bg-[#fff5fa] shadow-[0_20px_60px_rgba(244,92,160,0.13)]"
-                      : "border-[#f0eeee] shadow-[0_14px_40px_rgba(23,23,23,0.04)] hover:-translate-y-1 hover:border-[#f45ca0]"
-                  }`}
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[13px] font-semibold text-[#6B7280]">{name}</p>
+                <span
+                  className={[
+                    "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
+                    isSelected ? "border-transparent" : "border-[#D1D5DB]",
+                  ].join(" ")}
+                  style={isSelected ? { background: CN.coral } : undefined}
                 >
-                  <div
-                    aria-hidden
-                    className={`absolute inset-x-0 top-0 h-1 ${
-                      isSelected
-                        ? "bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7]"
-                        : "bg-transparent"
-                    }`}
-                  />
-                  <div className="flex items-start justify-between">
-                    <p className="text-base font-black text-[#171717]">
-                      {name}
-                    </p>
+                  {isSelected ? (
+                    <span className="h-2 w-2 rounded-full bg-white" />
+                  ) : null}
+                </span>
+              </div>
 
-                    <div
-                      className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                        isSelected
-                          ? "border-[#f45ca0] bg-[#f45ca0]"
-                          : "border-gray-300"
-                      }`}
-                    >
-                      {isSelected && (
-                        <div className="w-2 h-2 rounded-full bg-white" />
-                      )}
-                    </div>
-                  </div>
+              <p className="mt-3 text-[32px] font-bold tracking-[-0.03em] text-[#111111]">
+                {size}
+              </p>
+              <p className="mt-1 text-[13px] text-[#6B7280]">
+                Validity: {validity}
+              </p>
 
-                  <p className="text-4xl font-black text-[#171717] mt-3">
-                    {size}
-                  </p>
+              <div className="mt-5 flex items-center justify-between border-t border-[#F0F0F4] pt-4">
+                <p className="text-[16px] font-bold text-[#111111]">
+                  {formatPrice(price)}
+                </p>
 
-                  <p className="text-sm text-gray-600 mt-1">
-                    Validity: {validity}
-                  </p>
-
-                  <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200">
-                    <p className="text-lg font-black text-[#171717]">
-                      {formatPrice(price)}
-                    </p>
-
-                    {isSelected ? (
-                      <Button
-                        onClick={(e) => {
-                          e.stopPropagation();
-
-                          const planValue = getPlanValue(plan);
-
-                          // ✅ store correct value
-                          localStorage.setItem(
-                            "provider",
-                            JSON.stringify({
-                              providerId: selectedProvider.id,
-                              providerName: selectedProvider.name,
-                              planValue, // 🔥 correct field for API
-                              rawPlan: plan, // optional debug
-                              planSize: size,
-                              amount: price,
-                            }),
-                          );
-
-                          onContinue({
-                            id: String(planValue), // 🔥 important
-                            name,
-                            size,
-                            validity,
-                            price,
-                          });
-                        }}
-                        className="bg-gradient-to-r from-[#ff6b68] via-[#f45ca0] to-[#a855f7] hover:opacity-95 text-white rounded-full px-4 py-1 text-xs font-black cursor-pointer"
-                      >
-                        Continue
-                      </Button>
-                    ) : (
-                      <Info className="w-4 h-4 text-gray-400" />
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        </main>
+                {isSelected ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const planValue = getPlanValue(plan);
+                      localStorage.setItem(
+                        "provider",
+                        JSON.stringify({
+                          providerId: selectedProvider.id,
+                          providerName: selectedProvider.name,
+                          planValue,
+                          rawPlan: plan,
+                          planSize: size,
+                          amount: price,
+                        }),
+                      );
+                      onContinue({
+                        id: String(planValue),
+                        name,
+                        size,
+                        validity,
+                        price,
+                      });
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-white"
+                    style={{ background: CN.gradient }}
+                  >
+                    Continue <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <Info className="h-4 w-4 text-[#9CA3AF]" />
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
