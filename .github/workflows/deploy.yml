@@ -103,41 +103,41 @@ jobs:
         run: |
           set -euo pipefail
 
-          REMOTE_SCRIPT=$(cat <<'REMOTE'
+          DEPLOY_SCRIPT=$(cat <<'REMOTE'
           set -euo pipefail
 
-          sudo -iu ec2-user bash -lc '
-            set -euo pipefail
+          export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+          export NVM_DIR="$HOME/.nvm"
 
-            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
-            export NVM_DIR="$HOME/.nvm"
+          if [ -s "$NVM_DIR/nvm.sh" ]; then
+            . "$NVM_DIR/nvm.sh"
+          fi
 
-            if [ -s "$NVM_DIR/nvm.sh" ]; then
-              . "$NVM_DIR/nvm.sh"
-            fi
+          cd /var/www/credinet-frontend
 
-            cd /var/www/credinet-frontend
+          echo "Fetching latest frontend code..."
+          git fetch origin main
+          git reset --hard origin/main
 
-            echo "Fetching latest frontend code..."
-            git fetch origin main
-            git reset --hard origin/main
+          echo "Installing dependencies..."
+          npm ci
 
-            echo "Installing dependencies..."
-            npm ci
+          echo "Building frontend..."
+          npm run build
 
-            echo "Building frontend..."
-            npm run build
+          echo "Restarting PM2 process..."
+          pm2 restart web-app --update-env
 
-            echo "Restarting PM2 process..."
-            pm2 restart web-app --update-env
-
-            echo "Frontend deployment completed."
-            pm2 status web-app
-          '
+          echo "Frontend deployment completed."
+          pm2 status web-app
           REMOTE
           )
 
-          jq -n --arg command "$REMOTE_SCRIPT" \
+          ENCODED_SCRIPT=$(printf '%s' "$DEPLOY_SCRIPT" | base64 -w 0)
+
+          REMOTE_COMMAND="printf '%s' '$ENCODED_SCRIPT' | base64 -d | sudo -iu ec2-user bash -s"
+
+          jq -n --arg command "$REMOTE_COMMAND" \
             '{commands: [$command]}' > parameters.json
 
           COMMAND_ID=$(aws ssm send-command \
