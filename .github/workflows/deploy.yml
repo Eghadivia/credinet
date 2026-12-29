@@ -29,63 +29,24 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
 
           TOKEN=$(echo "$RESPONSE" | jq -r '.value')
-
-          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
-            echo "Failed to obtain GitHub OIDC token"
-            exit 1
-          fi
-
           PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f2)
 
           echo "$PAYLOAD" | python3 -c '
           import sys, json, base64
-
-          payload = sys.stdin.read().strip()
-          payload += "=" * (-len(payload) % 4)
-          claims = json.loads(base64.urlsafe_b64decode(payload))
-
+          p = sys.stdin.read().strip()
+          p += "=" * (-len(p) % 4)
+          c = json.loads(base64.urlsafe_b64decode(p))
           print(json.dumps({
-              "iss": claims.get("iss"),
-              "aud": claims.get("aud"),
-              "sub": claims.get("sub"),
-              "repository": claims.get("repository"),
-              "repository_id": claims.get("repository_id"),
-              "repository_owner": claims.get("repository_owner"),
-              "repository_owner_id": claims.get("repository_owner_id"),
-              "ref": claims.get("ref"),
-              "environment": claims.get("environment")
+              "iss": c.get("iss"),
+              "aud": c.get("aud"),
+              "sub": c.get("sub"),
+              "repository": c.get("repository"),
+              "ref": c.get("ref"),
+              "environment": c.get("environment")
           }, indent=2))
           '
 
           unset TOKEN RESPONSE PAYLOAD
-
-      - name: Debug AWS Configuration
-        shell: bash
-        env:
-          AWS_REGION: ${{ secrets.AWS_REGION }}
-          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-          EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
-        run: |
-          set -euo pipefail
-
-          echo "AWS_REGION configured: $([[ -n "$AWS_REGION" ]] && echo true || echo false)"
-          echo "AWS_ROLE_ARN configured: $([[ -n "$AWS_ROLE_ARN" ]] && echo true || echo false)"
-          echo "EC2_INSTANCE_ID configured: $([[ -n "$EC2_INSTANCE_ID" ]] && echo true || echo false)"
-
-          test -n "$AWS_REGION" || {
-            echo "::error::AWS_REGION is missing"
-            exit 1
-          }
-
-          test -n "$AWS_ROLE_ARN" || {
-            echo "::error::AWS_ROLE_ARN is missing"
-            exit 1
-          }
-
-          test -n "$EC2_INSTANCE_ID" || {
-            echo "::error::EC2_INSTANCE_ID is missing"
-            exit 1
-          }
 
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -115,27 +76,31 @@ jobs:
 
           cd /var/www/credinetfrontend
 
-          echo "Fetching latest frontend code..."
-          git fetch origin main
-          git reset --hard origin/main
+          echo "=== Pulling latest frontend code ==="
+          git pull origin main
 
-          echo "Installing dependencies..."
+          echo "=== Node version ==="
+          node --version
+
+          echo "=== Installing dependencies ==="
           npm ci
 
-          echo "Building frontend..."
+          echo "=== Building frontend ==="
           npm run build
 
-          echo "Restarting PM2 process..."
+          echo "=== Restarting frontend ==="
           pm2 restart web-app --update-env
 
-          echo "Frontend deployment completed."
+          echo "=== PM2 status ==="
           pm2 status web-app
+
+          echo "=== Deployment completed ==="
           REMOTE
           )
 
-          ENCODED_SCRIPT=$(printf '%s' "$DEPLOY_SCRIPT" | base64 -w 0)
+          ENCODED=$(printf '%s' "$DEPLOY_SCRIPT" | base64 -w 0)
 
-          REMOTE_COMMAND="printf '%s' '$ENCODED_SCRIPT' | base64 -d | sudo -iu ec2-user bash -s"
+          REMOTE_COMMAND="printf '%s' '$ENCODED' | base64 -d | sudo -iu ec2-user bash -s"
 
           jq -n --arg command "$REMOTE_COMMAND" \
             '{commands: [$command]}' > parameters.json
@@ -151,30 +116,34 @@ jobs:
           echo "SSM Command ID: $COMMAND_ID"
 
           for attempt in $(seq 1 120); do
-            STATUS=$(aws ssm get-command-invocation \
+            RESULT=$(aws ssm get-command-invocation \
               --command-id "$COMMAND_ID" \
               --instance-id "$INSTANCE_ID" \
-              --query "Status" \
-              --output text 2>/dev/null || echo "Pending")
+              --output json 2>/dev/null || true)
+
+            STATUS=$(printf '%s' "$RESULT" | jq -r '.Status // "Pending"')
 
             echo "Deployment status: $STATUS"
 
             case "$STATUS" in
               Success)
-                aws ssm get-command-invocation \
-                  --command-id "$COMMAND_ID" \
-                  --instance-id "$INSTANCE_ID" \
-                  --query "StandardOutputContent" \
-                  --output text
-
+                printf '%s' "$RESULT" |
+                  jq -r '.StandardOutputContent // ""'
                 exit 0
                 ;;
 
               Failed|Cancelled|TimedOut)
-                aws ssm get-command-invocation \
-                  --command-id "$COMMAND_ID" \
-                  --instance-id "$INSTANCE_ID" \
-                  --output json
+                echo "=== Deployment output ==="
+                printf '%s' "$RESULT" |
+                  jq -r '.StandardOutputContent // ""'
+
+                echo "=== Error output ==="
+                printf '%s' "$RESULT" |
+                  jq -r '.StandardErrorContent // ""'
+
+                printf '%s' "$RESULT" |
+                  jq '{Status, StatusDetails, ResponseCode}'
+
                 exit 1
                 ;;
             esac
@@ -182,5 +151,11 @@ jobs:
             sleep 5
           done
 
-          echo "::error::Timed out waiting for SSM deployment."
+          echo "::error::Timed out waiting for deployment."
+
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$INSTANCE_ID" \
+            --output json || true
+
           exit 1
